@@ -35,8 +35,29 @@ const verifyPayment = catchAsync(async (req: Request, res: Response) => {
     data: result,
   });
 });
+// Process Stripe webhook events (such as successful payments)
+const handleStripeWebhook = catchAsync(async (req: Request, res: Response) => {
+  const signature = req.headers["stripe-signature"] as string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const rawBody = (req as any).rawBody;
+
+  // Validate presence of signature and raw payload
+  if (!signature || !rawBody) {
+    res.status(httpStatus.BAD_REQUEST).json({
+      success: false,
+      message: "Missing Stripe signature or payload",
+    });
+    return;
+  }
+
+  // Delegate event processing to payment service
+  const result = await PaymentService.handleStripeWebhook(signature, rawBody);
+
+  res.status(httpStatus.OK).json(result);
+});
 
 export const PaymentController = {
   createPaymentIntent,
-  verifyPayment
+  verifyPayment,
+  handleStripeWebhook,
 };

@@ -12,7 +12,8 @@ interface EnvConfig {
     ADMIN_EMAIL: string,
     ADMIN_PASSWORD: string,
     PHONE : string,
-    STRIPE_SECRET_KEY :string
+    STRIPE_SECRET_KEY :string,
+    STRIPE_WEBHOOK_SECRET: string
 }
 
 const loadEnvVariables = (): EnvConfig => {
@@ -35,7 +36,9 @@ const loadEnvVariables = (): EnvConfig => {
         ADMIN_EMAIL: process.env.ADMIN_EMAIL as string,
         ADMIN_PASSWORD: process.env.ADMIN_PASSWORD as string,
         PHONE: process.env.PHONE as string,
-        STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY as string
+        STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY as string,
+        // Webhook signing secret provided by Stripe CLI or Dashboard
+        STRIPE_WEBHOOK_SECRET: (process.env.STRIPE_WEBHOOK_SECRET as string) || ""
     }
 }
 

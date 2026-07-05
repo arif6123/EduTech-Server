@@ -10,7 +10,17 @@ const app = express();
 // app.set("trust proxy", 1);
 
 app.use(cookieParser());
-app.use(express.json());
+
+// Parse incoming JSON and preserve raw request buffer for Stripe Webhook signature check
+app.use(
+  express.json({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
+
 app.set("trust proxy", 1);
 
 app.use(
