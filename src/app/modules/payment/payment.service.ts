@@ -16,18 +16,27 @@ const createPaymentIntent = async (userId: string) => {
     throw new Error("Cart is empty");
   }
 
-  const amount = cart.items.reduce((sum, item) => sum + Number(item.price), 0);
+  // Calculate total cart price in USD dollars
+  const totalDollarAmount = cart.items.reduce(
+    (sum, item) => sum + Number(item.price),
+    0
+  );
 
+  // Convert dollars to smallest currency unit (cents) required by Stripe
+  const amountInCents = Math.round(totalDollarAmount * 100);
+
+  // Initialize Stripe Payment Intent for in-app client checkout
   const paymentIntent = await stripe.paymentIntents.create({
-    amount,
+    amount: amountInCents,
     currency: "usd",
     metadata: { userId },
   });
 
+  // Save payment in database with status pending and original dollar amount
   await prisma.payment.create({
     data: {
       userId,
-      amount,
+      amount: totalDollarAmount,
       paymentIntentId: paymentIntent.id,
       status: "pending",
       courses: {
