@@ -31,6 +31,8 @@ model User {
   blogs         Blog[]
   blogLikes     BlogLike[]
   blogComments  BlogComment[]
+  bookOrders    BookOrder[]
+  bookLibrary   UserBookLibrary[]
 }
 
 model AuthProvider {

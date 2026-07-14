@@ -1,0 +1,56 @@
+enum PaymentMethod {
+  ONLINE
+  COD
+  HYBRID
+}
+
+enum DeliveryStatus {
+  PENDING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  RETURNED
+}
+
+model BookOrder {
+  id              String         @id @default(uuid())
+  userId          String
+  totalAmount     Float
+  paidAmount      Float          @default(0)
+  dueAmount       Float          @default(0)
+  paymentMethod   PaymentMethod
+  paymentStatus   PaymentStatus  @default(pending)
+  deliveryStatus  DeliveryStatus @default(PENDING)
+  phone           String?
+  shippingAddress String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items           BookOrderItem[]
+}
+
+model BookOrderItem {
+  id       String    @id @default(uuid())
+  orderId  String
+  bookId   String
+  copyType CopyType
+  price    Float
+  quantity Int       @default(1)
+
+  order    BookOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  book     Book      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+}
+
+model UserBookLibrary {
+  id         String   @id @default(uuid())
+  userId     String
+  bookId     String
+  unlockedAt DateTime @default(now())
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book       Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+}
+

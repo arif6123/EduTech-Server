@@ -21,12 +21,15 @@ model Book {
   category      BookCategory
   language      CourseLanguage
   publishedDate DateTime?
+  pdfUrl        String?
   stock         Int            @default(0)
   rating        Float          @default(0)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
   reviews       BookReview[]
   cartItems     BookCartItem[]
+  orderItems    BookOrderItem[]
+  libraryUsers  UserBookLibrary[]
 }
 
 model BookReview {
