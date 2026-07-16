@@ -66,16 +66,24 @@ const addToCart = async ({
 };
 
 const removeFromCart = async (userId: string, courseId: string) => {
+  if (!courseId || courseId === "undefined") {
+    throw new AppError(httpStatus.BAD_REQUEST, "Valid Course ID is required");
+  }
+
   const cart = await prisma.courseCart.findUnique({ where: { userId } });
 
   if (!cart) {
     throw new AppError(httpStatus.NOT_FOUND, "Cart not found");
   }
 
+  // Support deletion by either course foreign key or cart item primary key
   const result = await prisma.courseCartItem.deleteMany({
     where: {
       cartId: cart.id,
-      courseId,
+      OR: [
+        { courseId },
+        { id: courseId },
+      ],
     },
   });
 

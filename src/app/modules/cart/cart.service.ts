@@ -89,13 +89,18 @@ const getUserCart = async (userId: string) => {
 };
 
 const removeFromCart = async (userId: string, bookId: string) => {
+  if (!bookId || bookId === "undefined") return null;
+
   const cart = await prisma.bookCart.findUnique({ where: { userId } });
   if (!cart) return null;
 
   await prisma.bookCartItem.deleteMany({
     where: {
       cartId: cart.id,
-      bookId,
+      OR: [
+        { bookId },
+        { id: bookId },
+      ],
     },
   });
 
