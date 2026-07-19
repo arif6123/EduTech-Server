@@ -43,13 +43,15 @@ const getUserCart = catchAsync(async (req: Request, res: Response) => {
 // remove cart 
 const removeFromCart = catchAsync(async (req: Request, res: Response) => {
   const userId = req.user?.userId; // from JWT
-  const bookId = req.params.bookId;
+  const itemIdOrBookId = req.params.bookId;
+  // Read copyType from query or body (if provided)
+  const copyType = (req.query.copyType as "Hardcopy" | "Softcopy" | undefined) || req.body?.copyType;
 
-  if (!userId || !bookId) {
-    throw new AppError(httpStatus.NOT_FOUND,"user or book not found");
+  if (!userId || !itemIdOrBookId) {
+    throw new AppError(httpStatus.NOT_FOUND, "user or book not found");
   }
 
-  const cart = await CartService.removeFromCart(userId, bookId);
+  const cart = await CartService.removeFromCart(userId, itemIdOrBookId, copyType);
 
   sendResponse(res, {
     success: true,
@@ -62,13 +64,19 @@ const removeFromCart = catchAsync(async (req: Request, res: Response) => {
 // update cart 
 const updateCart = catchAsync(async (req: Request, res: Response) => {
   const userId = req.user?.userId; // from JWT
-  const { bookId, quantity } = req.body;
+  const { bookId, cartItemId, quantity, copyType } = req.body;
 
   if (!userId) {
-    throw new AppError(httpStatus.NOT_FOUND,"user not found");
+    throw new AppError(httpStatus.NOT_FOUND, "user not found");
   }
 
-  const cart = await CartService.updateCart(userId, bookId, quantity);
+  const cart = await CartService.updateCart({
+    userId,
+    cartItemId,
+    bookId,
+    copyType,
+    quantity,
+  });
 
   sendResponse(res, {
     success: true,

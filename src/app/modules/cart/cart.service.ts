@@ -88,40 +88,115 @@ const getUserCart = async (userId: string) => {
   return cart;
 };
 
-const removeFromCart = async (userId: string, bookId: string) => {
-  if (!bookId || bookId === "undefined") return null;
+// Remove specific book copy or cart item from cart
+const removeFromCart = async (
+  userId: string,
+  itemIdOrBookId: string,
+  copyType?: "Hardcopy" | "Softcopy"
+) => {
+  if (!itemIdOrBookId || itemIdOrBookId === "undefined") return null;
 
   const cart = await prisma.bookCart.findUnique({ where: { userId } });
   if (!cart) return null;
 
-  await prisma.bookCartItem.deleteMany({
+  // Step 1: If frontend passes the unique cartItemId, delete only that specific row
+  const itemById = await prisma.bookCartItem.findFirst({
     where: {
+      id: itemIdOrBookId,
       cartId: cart.id,
-      OR: [
-        { bookId },
-        { id: bookId },
-      ],
     },
   });
+
+  if (itemById) {
+    await prisma.bookCartItem.delete({
+      where: { id: itemById.id },
+    });
+    return recalculateCart(cart.id);
+  }
+
+  // Step 2: If frontend passes bookId with copyType, delete only matching copyType
+  if (copyType) {
+    await prisma.bookCartItem.deleteMany({
+      where: {
+        cartId: cart.id,
+        bookId: itemIdOrBookId,
+        copyType,
+      },
+    });
+  } else {
+    // Step 3: Fallback delete by bookId
+    await prisma.bookCartItem.deleteMany({
+      where: {
+        cartId: cart.id,
+        bookId: itemIdOrBookId,
+      },
+    });
+  }
 
   return recalculateCart(cart.id);
 };
 
-const updateCart = async (userId: string, bookId: string, quantity: number) => {
+// Update quantity for a specific book copy
+const updateCart = async ({
+  userId,
+  cartItemId,
+  bookId,
+  copyType,
+  quantity,
+}: {
+  userId: string;
+  cartItemId?: string;
+  bookId?: string;
+  copyType?: "Hardcopy" | "Softcopy";
+  quantity: number;
+}) => {
   if (quantity < 1) {
-    throw new Error("Quantity must be at least 1");
+    throw new AppError(httpStatus.BAD_REQUEST, "Quantity must be at least 1");
   }
 
   const cart = await prisma.bookCart.findUnique({ where: { userId } });
   if (!cart) return null;
 
-  await prisma.bookCartItem.updateMany({
-    where: {
-      cartId: cart.id,
-      bookId,
-    },
-    data: { quantity },
-  });
+  // Step 1: Update by unique cartItemId if provided
+  if (cartItemId) {
+    await prisma.bookCartItem.updateMany({
+      where: {
+        id: cartItemId,
+        cartId: cart.id,
+      },
+      data: { quantity },
+    });
+  } else if (bookId && copyType) {
+    // Step 2: Update specific copyType for this book
+    await prisma.bookCartItem.updateMany({
+      where: {
+        cartId: cart.id,
+        bookId,
+        copyType,
+      },
+      data: { quantity },
+    });
+  } else if (bookId) {
+    // Step 3: Fallback check if ID was passed in bookId field
+    const itemById = await prisma.bookCartItem.findFirst({
+      where: { id: bookId, cartId: cart.id },
+    });
+
+    if (itemById) {
+      await prisma.bookCartItem.update({
+        where: { id: itemById.id },
+        data: { quantity },
+      });
+    } else {
+      await prisma.bookCartItem.updateMany({
+        where: {
+          cartId: cart.id,
+          bookId,
+        },
+        data: { quantity },
+      });
+    }
+  }
 
   return recalculateCart(cart.id);
 };
