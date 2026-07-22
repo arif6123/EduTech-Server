@@ -12,6 +12,8 @@ import { EnrollmentRoutes } from "../modules/enrollment/enrollment.routes";
 import { AdminRoutes } from "../modules/admin/admin.route";
 import { ReviewRoutes } from "../modules/review/review.route";
 import { BlogRoutes } from "../modules/blog/blog.route";
+import { OrderRoutes } from "../modules/order/order.route";
+import { AddressRoutes } from "../modules/address/address.route";
 
 export const router = Router();
 
@@ -67,6 +69,14 @@ const moduleRoutes = [
   {
     path: "/blogs",
     router: BlogRoutes,
+  },
+  {
+    path: "/orders",
+    router: OrderRoutes,
+  },
+  {
+    path: "/address",
+    router: AddressRoutes,
   },
 ];
 

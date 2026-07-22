@@ -54,3 +54,17 @@ model UserBookLibrary {
   @@unique([userId, bookId])
 }
 
+model UserAddress {
+  id            String   @id @default(uuid())
+  userId        String
+  title         String   @default("Home")
+  recipientName String?
+  phone         String
+  address       String
+  city          String?
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

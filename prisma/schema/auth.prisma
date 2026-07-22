@@ -33,6 +33,7 @@ model User {
   blogComments  BlogComment[]
   bookOrders    BookOrder[]
   bookLibrary   UserBookLibrary[]
+  addresses     UserAddress[]
 }
 
 model AuthProvider {
