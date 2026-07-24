@@ -3,7 +3,7 @@ import { UserRoutes } from "../modules/user/user.route";
 import { AuthRoutes } from "../modules/auth/auth.route";
 import { CourseRoutes } from "../modules/course/course.route";
 import { BookRoutes } from "../modules/book/book.route";
-import { CartRoutes } from "../modules/cart/cart.route";
+import { CartBookRoutes } from "../modules/cart/cart.book.route";
 import { CartCourseRoutes } from "../modules/cart/cart.course.route";
 import { SectionRoutes } from "../modules/section/section.route";
 import { LessonRoutes } from "../modules/lesson/lesson.route";
@@ -48,7 +48,7 @@ const moduleRoutes = [
   },
   {
     path: "/cart",
-    router: CartRoutes,
+    router: CartBookRoutes,
   },
   {
     path: "/payment",

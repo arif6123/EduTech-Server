@@ -201,9 +201,13 @@ const updateCart = async ({
   return recalculateCart(cart.id);
 };
 
-export const CartService = {
+export const BookCartService = {
   addToCart,
   getUserCart,
   removeFromCart,
   updateCart,
 };
+
+// Alias export for backward compatibility
+export const CartService = BookCartService;
+
