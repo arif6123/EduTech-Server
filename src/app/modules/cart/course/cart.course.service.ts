@@ -1,6 +1,6 @@
 import httpStatus from "http-status-codes";
-import { prisma } from "../../config/prisma";
-import AppError from "../../errorHelpers/AppError";
+import { prisma } from "../../../config/prisma";
+import AppError from "../../../errorHelpers/AppError";
 
 const includeCourseCartItems = {
   items: {
@@ -112,3 +112,4 @@ export const CourseCartService = {
   getUserCart,
   removeFromCart,
 };
+

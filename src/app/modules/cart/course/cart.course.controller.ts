@@ -1,9 +1,9 @@
 // courseCart.controller.ts
 import { Request, Response } from "express";
-import { catchAsync } from "../../utils/catchAsync";
-import { sendResponse } from "../../utils/sendResponse";
+import { catchAsync } from "../../../utils/catchAsync";
+import { sendResponse } from "../../../utils/sendResponse";
 import httpStatus from "http-status-codes";
-import AppError from "../../errorHelpers/AppError";
+import AppError from "../../../errorHelpers/AppError";
 import { CourseCartService } from "./cart.course.service";
 
 // ➕ Add Course to Cart
@@ -30,7 +30,6 @@ const addToCart = catchAsync(async (req: Request, res: Response) => {
 const removeFromCart = catchAsync(async (req: Request, res: Response) => {
   const userId = req.user?.userId;
   const courseId = req.params.courseId;
-  console.log(userId, courseId)
 
   if (!userId || !courseId) {
     throw new AppError(httpStatus.BAD_REQUEST, "User or Course not found");
@@ -45,7 +44,6 @@ const removeFromCart = catchAsync(async (req: Request, res: Response) => {
     data: cart,
   });
 });
-
 
 // 📦 Get User's Course Cart
 const getUserCart = catchAsync(async (req: Request, res: Response) => {
@@ -65,10 +63,9 @@ const getUserCart = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-
-
 export const CourseCartController = {
   addToCart,
   getUserCart,
   removeFromCart,
 };
+

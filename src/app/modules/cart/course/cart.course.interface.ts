@@ -12,3 +12,4 @@ export interface ICourseCart {
   createdAt?: Date;
   updatedAt?: Date;
 }
+
