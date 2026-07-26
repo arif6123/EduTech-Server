@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { checkAuth } from "../../middlewares/checkAuth";
-import { Role } from "../user/user.interface";
+import { checkAuth } from "../../../middlewares/checkAuth";
+import { Role } from "../../user/user.interface";
 import { BookCartController } from "./cart.book.controller";
 
 const router = Router();
