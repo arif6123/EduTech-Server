@@ -5,34 +5,112 @@ import { stripe } from "../../config/stripe";
 import { envVars } from "../../config/env";
 import AppError from "../../errorHelpers/AppError";
 import httpStatus from "http-status-codes";
+import { ICreatePaymentIntentPayload } from "./payment.interface";
 
-const createPaymentIntent = async (userId: string) => {
+// Create Stripe PaymentIntent for either course or book checkout
+const createPaymentIntent = async (
+  userId: string,
+  payload?: ICreatePaymentIntentPayload
+) => {
+  let targetType = payload?.type;
+
+  // Auto-detect target cart if type is not explicitly provided
+  if (!targetType) {
+    const courseCart = await prisma.courseCart.findUnique({
+      where: { userId },
+      include: { items: true },
+    });
+    if (courseCart && courseCart.items.length > 0) {
+      targetType = "course";
+    } else {
+      targetType = "book";
+    }
+  }
+
+  // Handle Book Cart checkout
+  if (targetType === "book") {
+    const cart = await prisma.bookCart.findUnique({
+      where: { userId },
+      include: { items: true },
+    });
+
+    if (!cart || cart.items.length === 0) {
+      throw new AppError(httpStatus.BAD_REQUEST, "Book cart is empty");
+    }
+
+    // If payment method is HYBRID, only charge softcopy amount online
+    let totalDollarAmount = 0;
+    if (payload?.paymentMethod === "HYBRID") {
+      totalDollarAmount = cart.items
+        .filter((item) => item.copyType === "Softcopy")
+        .reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+      if (totalDollarAmount <= 0) {
+        throw new AppError(
+          httpStatus.BAD_REQUEST,
+          "No softcopy books in cart to pay online for hybrid payment"
+        );
+      }
+    } else {
+      // Full online payment
+      totalDollarAmount = cart.items.reduce(
+        (sum, item) => sum + item.price * item.quantity,
+        0
+      );
+    }
+
+    const amountInCents = Math.round(totalDollarAmount * 100);
+
+    // Create Stripe payment intent for books
+    const paymentIntent = await stripe.paymentIntents.create({
+      amount: amountInCents,
+      currency: "usd",
+      metadata: {
+        userId,
+        type: "book",
+        paymentMethod: payload?.paymentMethod || "ONLINE",
+      },
+    });
+
+    // Record pending payment in database
+    await prisma.payment.create({
+      data: {
+        userId,
+        amount: totalDollarAmount,
+        paymentIntentId: paymentIntent.id,
+        status: "pending",
+      },
+    });
+
+    return paymentIntent.client_secret;
+  }
+
+  // Handle Course Cart checkout
   const cart = await prisma.courseCart.findUnique({
     where: { userId },
     include: { items: true },
   });
 
   if (!cart || cart.items.length === 0) {
-    throw new Error("Cart is empty");
+    throw new AppError(httpStatus.BAD_REQUEST, "Course cart is empty");
   }
 
-  // Calculate total cart price in USD dollars
+  // Calculate total course cart price in USD dollars
   const totalDollarAmount = cart.items.reduce(
     (sum, item) => sum + Number(item.price),
     0
   );
 
-  // Convert dollars to smallest currency unit (cents) required by Stripe
   const amountInCents = Math.round(totalDollarAmount * 100);
 
-  // Initialize Stripe Payment Intent for in-app client checkout
+  // Initialize Stripe Payment Intent for course checkout
   const paymentIntent = await stripe.paymentIntents.create({
     amount: amountInCents,
     currency: "usd",
-    metadata: { userId },
+    metadata: { userId, type: "course" },
   });
 
-  // Save payment in database with status pending and original dollar amount
+  // Save payment in database with status pending
   await prisma.payment.create({
     data: {
       userId,
@@ -71,16 +149,19 @@ const verifyPayment = async (intentId: string, userId: string) => {
     include: { courses: { include: { course: true } } },
   });
 
-  await prisma.courseCartItem.deleteMany({
-    where: {
-      cart: { userId },
-    },
-  });
+  // Only clear course cart if this was a course purchase
+  if (paymentIntent.metadata?.type !== "book") {
+    await prisma.courseCartItem.deleteMany({
+      where: {
+        cart: { userId },
+      },
+    });
 
-  await prisma.courseCart.update({
-    where: { userId },
-    data: { totalPrice: 0 },
-  });
+    await prisma.courseCart.update({
+      where: { userId },
+      data: { totalPrice: 0 },
+    });
+  }
 
   return payment;
 };
@@ -105,6 +186,7 @@ const handleStripeWebhook = async (signature: string, rawBody: Buffer) => {
     const paymentIntent = event.data.object as Stripe.PaymentIntent;
     const intentId = paymentIntent.id;
     const userId = paymentIntent.metadata?.userId;
+    const type = paymentIntent.metadata?.type;
 
     if (intentId) {
       // Update payment record to completed status
@@ -113,8 +195,8 @@ const handleStripeWebhook = async (signature: string, rawBody: Buffer) => {
         data: { status: "completed" },
       });
 
-      // Clear the student's cart after verified purchase
-      if (userId) {
+      // Clear course cart only if this was a course purchase
+      if (userId && type !== "book") {
         await prisma.courseCartItem.deleteMany({
           where: {
             cart: { userId },
