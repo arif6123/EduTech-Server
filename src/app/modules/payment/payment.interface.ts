@@ -8,3 +8,9 @@ export interface IPayment {
   status: "pending" | "completed" | "failed";
   createdAt?: Date;
 }
+
+// Payload interface for initiating Stripe checkout intent
+export interface ICreatePaymentIntentPayload {
+  type?: "course" | "book";
+  paymentMethod?: "ONLINE" | "HYBRID";
+}

@@ -5,13 +5,16 @@ import httpStatus from "http-status-codes";
 import { catchAsync } from "../../utils/catchAsync";
 import { PaymentService } from "./payment.service";
 
+// Create Stripe PaymentIntent for courses or book cart checkout
 const createPaymentIntent = catchAsync(
   async (req: Request, res: Response) => {
     const userId = req.user!.userId;
-    console.log("-----userid-----:",userId)
+    const { type, paymentMethod } = req.body;
 
-    const clientSecret =
-      await PaymentService.createPaymentIntent(userId);
+    const clientSecret = await PaymentService.createPaymentIntent(userId, {
+      type,
+      paymentMethod,
+    });
 
     res.status(httpStatus.OK).json({
       success: true,
