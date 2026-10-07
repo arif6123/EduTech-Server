@@ -1,0 +1,41 @@
+enum CopyType {
+  Hardcopy
+  Softcopy
+}
+
+enum BookCategory {
+  Academic
+  Technology
+  Business
+}
+
+model Book {
+  id            String         @id @default(uuid())
+  title         String
+  author        String
+  image         String
+  softPrice     Float
+  hardPrice     Float
+  details       String
+  copyType      CopyType
+  category      BookCategory
+  language      CourseLanguage
+  publishedDate DateTime?
+  stock         Int            @default(0)
+  rating        Float          @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  reviews       BookReview[]
+  cartItems     BookCartItem[]
+}
+
+model BookReview {
+  id        String   @id @default(uuid())
+  userId    String
+  bookId    String
+  comment   String
+  rating    Int
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+}

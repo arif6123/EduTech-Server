@@ -1,0 +1,51 @@
+enum BlogVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+model Blog {
+  id               String         @id @default(uuid())
+  title            String
+  content          String         @db.Text
+  coverImage       String?
+  category         String // যেমন: "Web", "Backend", "Data Science"
+  tags             String[]       @default([]) // সাধারণ টপিক ট্যাগ
+  isEveryoneTagged Boolean        @default(false) // শুধু Admin অনুমতি পাবে
+  visibility       BlogVisibility @default(PUBLIC) // PUBLIC / PRIVATE
+  isPinned         Boolean        @default(false) // শুধু Admin পিন করতে পারবে
+  pinnedUntil      DateTime? // পিন মেয়াদের সময়সীমা
+  viewsCount       Int            @default(0)
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  likes    BlogLike[]
+  comments BlogComment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model BlogLike {
+  id        String   @id @default(uuid())
+  userId    String
+  blogId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  blog Blog @relation(fields: [blogId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, blogId]) // একজন ইউজার এক ব্লগে একবারই লাইক দিতে পারবে
+}
+
+model BlogComment {
+  id        String   @id @default(uuid())
+  userId    String
+  blogId    String
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  blog Blog @relation(fields: [blogId], references: [id], onDelete: Cascade)
+}

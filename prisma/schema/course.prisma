@@ -1,0 +1,73 @@
+enum CourseLevel {
+  Beginner
+  Intermediate
+  Advanced
+}
+
+enum CourseCategory {
+  Academic
+  Technology
+  Business
+  Arts
+  Language
+}
+
+enum CourseLanguage {
+  English
+  Bangla
+}
+
+enum CourseClassLevel {
+  Class_11_12 @map("Class 11-12")
+  Versity
+}
+
+model Course {
+  id               String           @id @default(uuid())
+  title            String
+  category         CourseCategory
+  subject          String
+  language         CourseLanguage
+  classLevel       CourseClassLevel
+  studentsEnrolled Int              @default(0)
+  lastUpdate       DateTime         @default(now())
+  level            CourseLevel
+  duration         Int
+  price            Float?
+  thumbnail        String?
+  tags             String[]         @default([])
+  instructor       Json?
+  instructors      Json?
+  overview         Json?
+  curriculum       Json?
+  averageRating    Float?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  sections         Section[]
+  reviews          Review[]
+  courseCartItems  CourseCartItem[]
+  paymentCourses   PaymentCourse[]
+}
+
+model Section {
+  id        String   @id @default(uuid())
+  courseId  String
+  title     String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons   Lesson[]
+}
+
+model Lesson {
+  id        String   @id @default(uuid())
+  sectionId String
+  title     String
+  videoUrl  String
+  order     Int      @default(0)
+  isPreview Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  section   Section  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+}

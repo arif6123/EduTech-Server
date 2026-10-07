@@ -1,0 +1,44 @@
+enum Role {
+  ADMIN
+  USER
+}
+
+enum IsActive {
+  ACTIVE
+  BLOCKED
+}
+
+model User {
+  id            String         @id @default(uuid())
+  name          String
+  email         String         @unique
+  password      String?
+  role          Role           @default(USER)
+  phone         String?
+  picture       String?
+  address       String?
+  isDeleted     Boolean        @default(false)
+  isActive      IsActive       @default(ACTIVE)
+  isVerified    Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  auths         AuthProvider[]
+  bookCart      BookCart?
+  courseCart    CourseCart?
+  bookReviews   BookReview[]
+  courseReviews Review[]
+  payments      Payment[]
+  blogs         Blog[]
+  blogLikes     BlogLike[]
+  blogComments  BlogComment[]
+}
+
+model AuthProvider {
+  id         String @id @default(uuid())
+  userId     String
+  provider   String
+  providerId String
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerId])
+}

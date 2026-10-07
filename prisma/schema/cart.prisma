@@ -1,0 +1,47 @@
+model BookCart {
+  id         String         @id @default(uuid())
+  userId     String         @unique
+  totalPrice Float          @default(0)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items      BookCartItem[]
+}
+
+model BookCartItem {
+  id       String   @id @default(uuid())
+  cartId   String
+  bookId   String
+  title    String
+  price    Float
+  copyType CopyType
+  quantity Int      @default(1)
+  image    String
+  cart     BookCart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  book     Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, bookId, copyType])
+}
+
+model CourseCart {
+  id         String           @id @default(uuid())
+  userId     String           @unique
+  totalPrice Float            @default(0)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items      CourseCartItem[]
+}
+
+model CourseCartItem {
+  id        String     @id @default(uuid())
+  cartId    String
+  courseId  String
+  title     String
+  price     Float
+  thumbnail String?
+  cart      CourseCart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  course    Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, courseId])
+}
