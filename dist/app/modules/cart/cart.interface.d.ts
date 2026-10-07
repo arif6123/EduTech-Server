@@ -1,6 +1,5 @@
-import { Types } from "mongoose";
 export interface ICartItem {
-    book: Types.ObjectId;
+    book: string;
     title: string;
     price: number;
     copyType: "Hardcopy" | "Softcopy";
@@ -8,7 +7,7 @@ export interface ICartItem {
     image: string;
 }
 export interface ICart {
-    user: Types.ObjectId;
+    user: string;
     items: ICartItem[];
     totalPrice: number;
     createdAt?: Date;

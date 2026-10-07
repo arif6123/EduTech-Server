@@ -1,16 +1,22 @@
-import { Types } from "mongoose";
-import { Section } from "./section.model";
+import { prisma } from "../../config/prisma";
 import { ISection } from "./section.interface";
 
 const createSection = async (payload: ISection) => {
-  const section = await Section.create(payload);
+  const { course, ...rest } = payload;
+  const section = await prisma.section.create({
+    data: {
+      ...rest,
+      courseId: String(course),
+    },
+  });
   return section;
 };
 
 const getSectionsByCourse = async (courseId: string) => {
-  const sections = await Section.find({
-    course: new Types.ObjectId(courseId),
-  }).sort({ order: 1 });
+  const sections = await prisma.section.findMany({
+    where: { courseId },
+    orderBy: { order: "asc" },
+  });
 
   return sections;
 };

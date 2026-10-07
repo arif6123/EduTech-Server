@@ -1,4 +1,3 @@
-import { Types } from "mongoose";
 interface AddToCartPayload {
     userId: string;
     bookId: string;
@@ -6,25 +5,117 @@ interface AddToCartPayload {
     copyType: "Hardcopy" | "Softcopy";
 }
 export declare const CartService: {
-    addToCart: (payload: AddToCartPayload) => Promise<import("mongoose").Document<unknown, {}, import("./cart.interface").ICart, {}, {}> & import("./cart.interface").ICart & {
-        _id: Types.ObjectId;
+    addToCart: (payload: AddToCartPayload) => Promise<{
+        items: ({
+            book: {
+                title: string;
+                category: import("@prisma/client").$Enums.BookCategory;
+                language: import("@prisma/client").$Enums.CourseLanguage;
+                image: string;
+                softPrice: number;
+                hardPrice: number;
+                copyType: import("@prisma/client").$Enums.CopyType;
+            };
+        } & {
+            id: string;
+            bookId: string;
+            title: string;
+            price: number;
+            image: string;
+            copyType: import("@prisma/client").$Enums.CopyType;
+            cartId: string;
+            quantity: number;
+        })[];
     } & {
-        __v: number;
+        id: string;
+        createdAt: Date;
+        updatedAt: Date;
+        userId: string;
+        totalPrice: number;
     }>;
-    getUserCart: (userId: Types.ObjectId) => Promise<(import("mongoose").Document<unknown, {}, import("./cart.interface").ICart, {}, {}> & import("./cart.interface").ICart & {
-        _id: Types.ObjectId;
+    getUserCart: (userId: string) => Promise<({
+        items: ({
+            book: {
+                title: string;
+                category: import("@prisma/client").$Enums.BookCategory;
+                language: import("@prisma/client").$Enums.CourseLanguage;
+                image: string;
+                softPrice: number;
+                hardPrice: number;
+                copyType: import("@prisma/client").$Enums.CopyType;
+            };
+        } & {
+            id: string;
+            bookId: string;
+            title: string;
+            price: number;
+            image: string;
+            copyType: import("@prisma/client").$Enums.CopyType;
+            cartId: string;
+            quantity: number;
+        })[];
     } & {
-        __v: number;
+        id: string;
+        createdAt: Date;
+        updatedAt: Date;
+        userId: string;
+        totalPrice: number;
     }) | null>;
-    removeFromCart: (userId: Types.ObjectId, bookId: string) => Promise<(import("mongoose").Document<unknown, {}, import("./cart.interface").ICart, {}, {}> & import("./cart.interface").ICart & {
-        _id: Types.ObjectId;
+    removeFromCart: (userId: string, bookId: string) => Promise<({
+        items: ({
+            book: {
+                title: string;
+                category: import("@prisma/client").$Enums.BookCategory;
+                language: import("@prisma/client").$Enums.CourseLanguage;
+                image: string;
+                softPrice: number;
+                hardPrice: number;
+                copyType: import("@prisma/client").$Enums.CopyType;
+            };
+        } & {
+            id: string;
+            bookId: string;
+            title: string;
+            price: number;
+            image: string;
+            copyType: import("@prisma/client").$Enums.CopyType;
+            cartId: string;
+            quantity: number;
+        })[];
     } & {
-        __v: number;
+        id: string;
+        createdAt: Date;
+        updatedAt: Date;
+        userId: string;
+        totalPrice: number;
     }) | null>;
-    updateCart: (userId: Types.ObjectId, bookId: string, quantity: number) => Promise<(import("mongoose").Document<unknown, {}, import("./cart.interface").ICart, {}, {}> & import("./cart.interface").ICart & {
-        _id: Types.ObjectId;
+    updateCart: (userId: string, bookId: string, quantity: number) => Promise<({
+        items: ({
+            book: {
+                title: string;
+                category: import("@prisma/client").$Enums.BookCategory;
+                language: import("@prisma/client").$Enums.CourseLanguage;
+                image: string;
+                softPrice: number;
+                hardPrice: number;
+                copyType: import("@prisma/client").$Enums.CopyType;
+            };
+        } & {
+            id: string;
+            bookId: string;
+            title: string;
+            price: number;
+            image: string;
+            copyType: import("@prisma/client").$Enums.CopyType;
+            cartId: string;
+            quantity: number;
+        })[];
     } & {
-        __v: number;
+        id: string;
+        createdAt: Date;
+        updatedAt: Date;
+        userId: string;
+        totalPrice: number;
     }) | null>;
 };
 export {};

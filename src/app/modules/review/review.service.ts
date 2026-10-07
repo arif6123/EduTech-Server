@@ -1,6 +1,4 @@
-import { Review } from "./review.model";
-import { Payment } from "../payment/payment.model";
-import { Types } from "mongoose";
+import { prisma } from "../../config/prisma";
 
 const createReview = async (
   userId: string,
@@ -8,51 +6,57 @@ const createReview = async (
   rating: number,
   message: string
 ) => {
-  // 1. Check enrollment (payment completed)
-  const hasPurchased = await Payment.exists({
-    user: userId,
-    status: "completed",
-    courses: new Types.ObjectId(courseId),
+  const hasPurchased = await prisma.paymentCourse.findFirst({
+    where: {
+      courseId,
+      payment: {
+        userId,
+        status: "completed",
+      },
+    },
   });
 
   if (!hasPurchased) {
     throw new Error("You must enroll in the course to review it");
   }
 
-  // 2. Prevent duplicate review
-  const alreadyReviewed = await Review.exists({
-    user: userId,
-    course: courseId,
+  const alreadyReviewed = await prisma.review.findUnique({
+    where: {
+      userId_courseId: {
+        userId,
+        courseId,
+      },
+    },
   });
 
   if (alreadyReviewed) {
     throw new Error("You already reviewed this course");
   }
 
-  // 3. Create review
-  const review = await Review.create({
-    user: userId,
-    course: courseId,
-    rating,
-    message,
+  const review = await prisma.review.create({
+    data: {
+      userId,
+      courseId,
+      rating,
+      message,
+    },
   });
 
   return review;
 };
 
 const deleteReview = async (reviewId: string, userId: string, role: string) => {
-  const review = await Review.findById(reviewId);
+  const review = await prisma.review.findUnique({ where: { id: reviewId } });
 
   if (!review) {
     throw new Error("Review not found");
   }
 
-  // Owner or admin can delete
-  if (review.user.toString() !== userId && role !== "ADMIN") {
+  if (review.userId !== userId && role !== "ADMIN") {
     throw new Error("Not authorized to delete this review");
   }
 
-  await review.deleteOne();
+  await prisma.review.delete({ where: { id: reviewId } });
 };
 
 const updateReview = async (
@@ -61,38 +65,56 @@ const updateReview = async (
   rating: number,
   message: string
 ) => {
-  const review = await Review.findById(reviewId);
+  const review = await prisma.review.findUnique({ where: { id: reviewId } });
 
   if (!review) {
     throw new Error("Review not found");
   }
 
-  // Only owner can edit
-  if (review.user.toString() !== userId) {
+  if (review.userId !== userId) {
     throw new Error("Not authorized to edit this review");
   }
 
-  review.rating = rating;
-  review.message = message;
-
-  await review.save();
-
-  return review;
+  return prisma.review.update({
+    where: { id: reviewId },
+    data: { rating, message },
+  });
 };
 
 const getCourseReviews = async (courseId: string) => {
-  const reviews = await Review.find({ course: courseId })
-    .populate("user", "name email")
-    .sort({ createdAt: -1 });
+  const reviews = await prisma.review.findMany({
+    where: { courseId },
+    include: {
+      user: {
+        select: {
+          name: true,
+          email: true,
+        },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
 
   return reviews;
 };
 
 const getMyReview = async (userId: string, courseId: string) => {
-  const review = await Review.findOne({
-    user: userId,
-    course: courseId,
-  }).populate("user", "name email");
+  const review = await prisma.review.findUnique({
+    where: {
+      userId_courseId: {
+        userId,
+        courseId,
+      },
+    },
+    include: {
+      user: {
+        select: {
+          name: true,
+          email: true,
+        },
+      },
+    },
+  });
 
   return review;
 };

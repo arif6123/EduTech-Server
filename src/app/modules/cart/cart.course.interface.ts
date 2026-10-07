@@ -1,15 +1,12 @@
-// courseCart.interface.ts
-import { Types } from "mongoose";
-
 export interface ICourseCartItem {
-  course: Types.ObjectId;
+  course: string;
   title: string;
   price: number;
   thumbnail?: string | undefined;
 }
 
 export interface ICourseCart {
-  user: Types.ObjectId;
+  user: string;
   items: ICourseCartItem[];
   totalPrice: number;
   createdAt?: Date;

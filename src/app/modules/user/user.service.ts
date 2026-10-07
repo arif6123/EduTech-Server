@@ -1,18 +1,19 @@
 import AppError from "../../errorHelpers/AppError";
 import { IUser, Role } from "./user.interface";
-import { User } from "./user.model";
 import httpStatus from "http-status-codes"
 import bcryptjs from "bcryptjs"
 import { envVars } from "../../config/env";
 import { JwtPayload } from "jsonwebtoken";
+import { prisma } from "../../config/prisma";
+import { Prisma } from "@prisma/client";
 
 
 
 
 const createUser = async(payload : Partial<IUser>) => {
-    const {email, password, ...rest} = payload;
+    const {email, password, auths, ...rest} = payload;
 
-    const isUserExist = await User.findOne({email})
+    const isUserExist = await prisma.user.findUnique({ where: { email: email as string } })
 
     if(payload.role === Role.ADMIN){
         throw new AppError(httpStatus.BAD_REQUEST, "Your cannot create ADMIN") 
@@ -24,18 +25,31 @@ const createUser = async(payload : Partial<IUser>) => {
 
     const hashedPassword = await bcryptjs.hash(password as string, Number(envVars.BCRYPT_SALT_ROUND))
 
-    // user create 
-    const user = await User.create({
-        email,
-        password: hashedPassword,
-        ...rest
+    const data: Prisma.UserCreateInput = {
+      email: email as string,
+      password: hashedPassword,
+      name: rest.name as string,
+    };
+
+    if (rest.phone) data.phone = rest.phone;
+    if (rest.picture) data.picture = rest.picture;
+    if (rest.address) data.address = rest.address;
+    if (rest.role) data.role = rest.role;
+    if (auths?.length) data.auths = { create: auths };
+
+    const user = await prisma.user.create({
+      data,
+      include: { auths: true },
     })
 
     return user
 }
 
 const getMyProfile = async (userId: string) => {
-  const user = await User.findById(userId).select('-password');
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    omit: { password: true },
+  });
   if(!user){
     throw new Error('User not found');
   }
@@ -47,8 +61,7 @@ const getMyProfile = async (userId: string) => {
 
 const updateUser = async (userId: string, payload: Partial<IUser>, decodedToken: JwtPayload) => {
 
-    // find user by id 
-    const isUserExist = await User.findById(userId);
+    const isUserExist = await prisma.user.findUnique({ where: { id: userId } });
     // user not exist
     if(!isUserExist) {
         throw new AppError(httpStatus.NOT_FOUND, "User not found")
@@ -81,7 +94,13 @@ const updateUser = async (userId: string, payload: Partial<IUser>, decodedToken:
         throw new AppError(httpStatus.BAD_REQUEST, "email can not be change")
     }
 
-    const newUpdateduser = await User.findByIdAndUpdate(userId, payload, {new: true, runValidators: true})
+    const { auths, enrolledCourses, purchasedBooks, examsTaken, results, ...data } = payload;
+
+    const newUpdateduser = await prisma.user.update({
+        where: { id: userId },
+        data,
+        omit: { password: true },
+    })
 
     return newUpdateduser
 }

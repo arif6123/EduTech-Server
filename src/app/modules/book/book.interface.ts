@@ -1,7 +1,5 @@
-import { Types } from "mongoose";
-
 export interface IReview {
-  user: Types.ObjectId; // reference to User
+  user: string; // reference to User
   comment: string;
   rating: number; // 1 to 5
   createdAt?: Date;

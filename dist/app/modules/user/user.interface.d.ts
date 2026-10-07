@@ -1,4 +1,3 @@
-import { Types } from "mongoose";
 export declare enum Role {
     ADMIN = "ADMIN",
     USER = "USER"
@@ -24,9 +23,9 @@ export interface IUser {
     isVerified?: boolean;
     role: Role;
     auths: IAuthProvider[];
-    enrolledCourses?: Types.ObjectId[];
-    purchasedBooks?: Types.ObjectId[];
-    examsTaken?: Types.ObjectId[];
-    results?: Types.ObjectId[];
+    enrolledCourses?: string[];
+    purchasedBooks?: string[];
+    examsTaken?: string[];
+    results?: string[];
 }
 //# sourceMappingURL=user.interface.d.ts.map

@@ -9,8 +9,15 @@ export declare const AdminService: {
             totalStudents: number;
         };
         charts: {
-            enrollmentTrend: any[];
-            coursePopularity: any[];
+            enrollmentTrend: {
+                year: number;
+                month: number;
+                enrolled: number;
+            }[];
+            coursePopularity: {
+                name: string;
+                value: number;
+            }[];
         };
     }>;
 };

@@ -4,64 +4,78 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CourseCartService = void 0;
-const course_model_1 = require("../course/course.model"); // assuming you have a Course model
-const AppError_1 = __importDefault(require("../../errorHelpers/AppError"));
 const http_status_codes_1 = __importDefault(require("http-status-codes"));
-const cart_course_model_1 = require("./cart.course.model");
+const prisma_1 = require("../../config/prisma");
+const AppError_1 = __importDefault(require("../../errorHelpers/AppError"));
+const includeCourseCartItems = {
+    items: {
+        include: {
+            course: true,
+        },
+    },
+};
+const recalculateCart = async (cartId) => {
+    const items = await prisma_1.prisma.courseCartItem.findMany({ where: { cartId } });
+    const totalPrice = items.reduce((sum, item) => sum + item.price, 0);
+    return prisma_1.prisma.courseCart.update({
+        where: { id: cartId },
+        data: { totalPrice },
+        include: includeCourseCartItems,
+    });
+};
 const addToCart = async ({ userId, courseId, }) => {
-    // Check if course exists
-    const course = await course_model_1.Course.findById(courseId);
+    const course = await prisma_1.prisma.course.findUnique({ where: { id: courseId } });
     if (!course) {
         throw new AppError_1.default(http_status_codes_1.default.NOT_FOUND, "Course not found");
     }
-    // Check if user already has a cart
-    let cart = await cart_course_model_1.CourseCart.findOne({ user: userId });
-    if (!cart) {
-        // Create new cart for the user
-        cart = new cart_course_model_1.CourseCart({
-            user: userId,
-            items: [
-                {
-                    course: course._id,
-                    title: course.title,
-                    price: course.price,
-                    thumbnail: course.thumbnail,
-                },
-            ],
-        });
+    const cart = await prisma_1.prisma.courseCart.upsert({
+        where: { userId },
+        update: {},
+        create: { userId },
+    });
+    const existingItem = await prisma_1.prisma.courseCartItem.findUnique({
+        where: {
+            cartId_courseId: {
+                cartId: cart.id,
+                courseId,
+            },
+        },
+    });
+    if (existingItem) {
+        throw new AppError_1.default(http_status_codes_1.default.BAD_REQUEST, "Course already in cart");
     }
-    else {
-        // Check if course already exists in cart
-        const courseExists = cart.items.some((item) => item.course.toString() === courseId);
-        if (courseExists) {
-            throw new AppError_1.default(http_status_codes_1.default.BAD_REQUEST, "Course already in cart");
-        }
-        // Add new course to items
-        cart.items.push({
-            course: course._id, // <-- fixes TS error
+    await prisma_1.prisma.courseCartItem.create({
+        data: {
+            cartId: cart.id,
+            courseId,
             title: course.title,
-            price: Number(course.price),
-            thumbnail: course.thumbnail, // optional
-        });
-    }
-    await cart.save();
-    return cart;
+            price: Number(course.price ?? 0),
+            thumbnail: course.thumbnail,
+        },
+    });
+    return recalculateCart(cart.id);
 };
 const removeFromCart = async (userId, courseId) => {
-    const cart = await cart_course_model_1.CourseCart.findOne({ user: userId });
+    const cart = await prisma_1.prisma.courseCart.findUnique({ where: { userId } });
     if (!cart) {
         throw new AppError_1.default(http_status_codes_1.default.NOT_FOUND, "Cart not found");
     }
-    const itemIndex = cart.items.findIndex((item) => item.course.toString() === courseId);
-    if (itemIndex === -1) {
+    const result = await prisma_1.prisma.courseCartItem.deleteMany({
+        where: {
+            cartId: cart.id,
+            courseId,
+        },
+    });
+    if (result.count === 0) {
         throw new AppError_1.default(http_status_codes_1.default.NOT_FOUND, "Course not found in cart");
     }
-    cart.items.splice(itemIndex, 1);
-    await cart.save();
-    return cart;
+    return recalculateCart(cart.id);
 };
 const getUserCart = async (userId) => {
-    const cart = await cart_course_model_1.CourseCart.findOne({ user: userId }).populate("items.course");
+    const cart = await prisma_1.prisma.courseCart.findUnique({
+        where: { userId },
+        include: includeCourseCartItems,
+    });
     if (!cart) {
         throw new AppError_1.default(http_status_codes_1.default.NOT_FOUND, "Cart not found");
     }

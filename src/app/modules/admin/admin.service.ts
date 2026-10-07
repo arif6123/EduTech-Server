@@ -1,24 +1,19 @@
-import { Course } from "../course/course.model";
-import { Book } from "../book/book.model";
-import { User } from "../user/user.model";
-import { Payment } from "../payment/payment.model";
+import { prisma } from "../../config/prisma";
 
 const getDashboardData = async () => {
-  /* ======================
-     STAT CARDS
-  ======================= */
-
-  const [
-    totalCourses,
-    totalBooks,
-    totalUsers,
-    completedPayments,
-  ] = await Promise.all([
-    Course.countDocuments(),
-    Book.countDocuments(),
-    User.countDocuments({ role: "USER" }),
-    Payment.find({ status: "completed" }),
-  ]);
+  const [totalCourses, totalBooks, totalUsers, completedPayments, avgCourse] =
+    await Promise.all([
+      prisma.course.count(),
+      prisma.book.count(),
+      prisma.user.count({ where: { role: "USER" } }),
+      prisma.payment.findMany({
+        where: { status: "completed" },
+        include: { courses: true },
+      }),
+      prisma.course.aggregate({
+        _avg: { averageRating: true },
+      }),
+    ]);
 
   const totalRevenue = completedPayments.reduce(
     (sum, payment) => sum + payment.amount,
@@ -30,72 +25,46 @@ const getDashboardData = async () => {
     0
   );
 
-  const avgCourseRatingAgg = await Course.aggregate([
-    {
-      $group: {
-        _id: null,
-        avgRating: { $avg: "$averageRating" },
-      },
+  const enrollmentTrendMap = new Map<string, number>();
+  completedPayments.forEach((payment) => {
+    const key = `${payment.createdAt.getFullYear()}-${payment.createdAt.getMonth() + 1}`;
+    enrollmentTrendMap.set(
+      key,
+      (enrollmentTrendMap.get(key) ?? 0) + payment.courses.length
+    );
+  });
+
+  const enrollmentTrend = Array.from(enrollmentTrendMap.entries())
+    .map(([key, enrolled]) => {
+      const [year = 0, month = 0] = key.split("-").map(Number);
+      return { year, month, enrolled };
+    })
+    .sort((a, b) => a.year - b.year || a.month - b.month);
+
+  const paymentCourses = await prisma.paymentCourse.groupBy({
+    by: ["courseId"],
+    where: {
+      payment: { status: "completed" },
     },
-  ]);
+    _count: { courseId: true },
+    orderBy: { _count: { courseId: "desc" } },
+    take: 5,
+  });
 
-  const avgCourseRating = avgCourseRatingAgg[0]?.avgRating || 0;
+  const courses = await prisma.course.findMany({
+    where: { id: { in: paymentCourses.map((item) => item.courseId) } },
+    select: { id: true, title: true },
+  });
 
-  /* ======================
-     ENROLLMENT TREND (MONTHLY)
-  ======================= */
+  const coursePopularity = paymentCourses.map((item) => {
+    const course = courses.find((entry) => entry.id === item.courseId);
+    return {
+      name: course?.title ?? "Unknown course",
+      value: item._count.courseId,
+    };
+  });
 
-  const enrollmentTrend = await Payment.aggregate([
-    { $match: { status: "completed" } },
-    { $unwind: "$courses" },
-    {
-      $group: {
-        _id: {
-          year: { $year: "$createdAt" },
-          month: { $month: "$createdAt" },
-        },
-        enrolled: { $sum: 1 },
-      },
-    },
-    { $sort: { "_id.year": 1, "_id.month": 1 } },
-  ]);
-
-  /* ======================
-     COURSE POPULARITY
-  ======================= */
-
-  const coursePopularity = await Payment.aggregate([
-    { $match: { status: "completed" } },
-    { $unwind: "$courses" },
-    {
-      $group: {
-        _id: "$courses",
-        total: { $sum: 1 },
-      },
-    },
-    {
-      $lookup: {
-        from: "courses",
-        localField: "_id",
-        foreignField: "_id",
-        as: "course",
-      },
-    },
-    { $unwind: "$course" },
-    {
-      $project: {
-        _id: 0,
-        name: "$course.title",
-        value: "$total",
-      },
-    },
-    { $sort: { value: -1 } },
-    { $limit: 5 },
-  ]);
-
-  /* ======================
-     FINAL RESPONSE SHAPE
-  ======================= */
+  const avgCourseRating = avgCourse._avg.averageRating ?? 0;
 
   return {
     stats: {

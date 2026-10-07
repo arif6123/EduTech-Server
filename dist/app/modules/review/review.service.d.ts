@@ -1,25 +1,50 @@
-import { Types } from "mongoose";
 export declare const ReviewService: {
-    createReview: (userId: string, courseId: string, rating: number, message: string) => Promise<import("mongoose").Document<unknown, {}, import("./review.model").IReview, {}, {}> & import("./review.model").IReview & {
-        _id: Types.ObjectId;
-    } & {
-        __v: number;
+    createReview: (userId: string, courseId: string, rating: number, message: string) => Promise<{
+        id: string;
+        createdAt: Date;
+        updatedAt: Date;
+        userId: string;
+        rating: number;
+        message: string;
+        courseId: string;
     }>;
     deleteReview: (reviewId: string, userId: string, role: string) => Promise<void>;
-    updateReview: (reviewId: string, userId: string, rating: number, message: string) => Promise<import("mongoose").Document<unknown, {}, import("./review.model").IReview, {}, {}> & import("./review.model").IReview & {
-        _id: Types.ObjectId;
-    } & {
-        __v: number;
+    updateReview: (reviewId: string, userId: string, rating: number, message: string) => Promise<{
+        id: string;
+        createdAt: Date;
+        updatedAt: Date;
+        userId: string;
+        rating: number;
+        message: string;
+        courseId: string;
     }>;
-    getCourseReviews: (courseId: string) => Promise<(import("mongoose").Document<unknown, {}, import("./review.model").IReview, {}, {}> & import("./review.model").IReview & {
-        _id: Types.ObjectId;
+    getCourseReviews: (courseId: string) => Promise<({
+        user: {
+            name: string;
+            email: string;
+        };
     } & {
-        __v: number;
+        id: string;
+        createdAt: Date;
+        updatedAt: Date;
+        userId: string;
+        rating: number;
+        message: string;
+        courseId: string;
     })[]>;
-    getMyReview: (userId: string, courseId: string) => Promise<(import("mongoose").Document<unknown, {}, import("./review.model").IReview, {}, {}> & import("./review.model").IReview & {
-        _id: Types.ObjectId;
+    getMyReview: (userId: string, courseId: string) => Promise<({
+        user: {
+            name: string;
+            email: string;
+        };
     } & {
-        __v: number;
+        id: string;
+        createdAt: Date;
+        updatedAt: Date;
+        userId: string;
+        rating: number;
+        message: string;
+        courseId: string;
     }) | null>;
 };
 //# sourceMappingURL=review.service.d.ts.map

@@ -1,17 +1,17 @@
 import AppError from "../../errorHelpers/AppError";
 import { IUser } from "../user/user.interface";
-import { User } from "../user/user.model";
 import httpStatus from "http-status-codes"
 import bcryptjs from "bcryptjs";
 import { generateToken } from "../../utils/jwt";
 import { envVars } from "../../config/env";
+import { prisma } from "../../config/prisma";
 
 
 
 const credentialsLogin = async(payload: Partial<IUser>) => {
     const {email, password} = payload;
 
-    const isUserExist = await User.findOne({email})
+    const isUserExist = await prisma.user.findUnique({ where: { email: email as string } })
     // console.log(isUserExist)
 
     if(!isUserExist){
@@ -24,7 +24,7 @@ const credentialsLogin = async(payload: Partial<IUser>) => {
     }
 
     const jwtPayload = {
-        userId: isUserExist._id,
+        userId: isUserExist.id,
         email: isUserExist.email,
         phone: isUserExist.phone,
         role: isUserExist.role

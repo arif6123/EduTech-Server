@@ -1,4 +1,3 @@
-import { Types } from "mongoose";
 export declare enum CourseLevel {
     BEGINNER = "Beginner",
     INTERMEDIATE = "Intermediate",
@@ -20,13 +19,13 @@ export declare enum CourseClassLevel {
     VERSITY = "Versity"
 }
 export interface IInstructor {
-    _id?: string | Types.ObjectId;
+    _id?: string;
     name: string;
     photo?: string;
     status?: string;
 }
 export interface IReview {
-    user: Types.ObjectId;
+    user: string;
     rating: number;
     comment?: string;
     createdAt?: Date;
@@ -42,7 +41,7 @@ export interface ICurriculumSection {
     contents: string[];
 }
 export interface ICourse {
-    _id?: string | Types.ObjectId;
+    _id?: string;
     title: string;
     category: CourseCategory;
     subject: string;

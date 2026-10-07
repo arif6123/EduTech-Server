@@ -1,31 +1,23 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BookService = void 0;
-const mongoose_1 = require("mongoose");
-const book_model_1 = require("./book.model");
-// create book 
+const prisma_1 = require("../../config/prisma");
 const createBook = async (payload) => {
-    const book = await book_model_1.Book.create(payload);
+    const { _id, reviews, ...data } = payload;
+    const book = await prisma_1.prisma.book.create({ data });
     return book;
 };
-// get all book 
 const getAllBooks = async () => {
-    const books = await book_model_1.Book.find().lean();
+    const books = await prisma_1.prisma.book.findMany();
     return books;
 };
-// single book 
 const getSingleBook = async (id) => {
-    if (!mongoose_1.Types.ObjectId.isValid(id))
-        return null;
-    const book = await book_model_1.Book.findById(id)
-        // .populate("instructor")      // populate instructor if it's a ref
-        // .populate("instructors")     // populate multiple instructors
-        .lean();
+    const book = await prisma_1.prisma.book.findUnique({ where: { id } });
     return book;
 };
 exports.BookService = {
     createBook,
     getAllBooks,
-    getSingleBook
+    getSingleBook,
 };
 //# sourceMappingURL=book.service.js.map

@@ -4,7 +4,7 @@ import httpStatus from 'http-status-codes'
 import AppError from "../errorHelpers/AppError";
 import { verifyToken } from "../utils/jwt";
 import { envVars } from "../config/env";
-import { User } from "../modules/user/user.model";
+import { prisma } from "../config/prisma";
 
 
 export const checkAuth = (...authRoles: string[]) => async(req: Request, res: Response, next: NextFunction) => {
@@ -18,7 +18,9 @@ export const checkAuth = (...authRoles: string[]) => async(req: Request, res: Re
 
         const verifiedToken = verifyToken(accessToken, envVars.JWT_ACCESS_SECRET) as JwtPayload
 
-        const isUserExist = await User.findOne({ email: verifiedToken.email })
+        const isUserExist = await prisma.user.findUnique({
+            where: { email: verifiedToken.email },
+        })
 
         if (!isUserExist) {
             throw new AppError(httpStatus.BAD_REQUEST, "User does not exist")

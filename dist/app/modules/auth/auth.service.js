@@ -5,14 +5,14 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuthServices = void 0;
 const AppError_1 = __importDefault(require("../../errorHelpers/AppError"));
-const user_model_1 = require("../user/user.model");
 const http_status_codes_1 = __importDefault(require("http-status-codes"));
 const bcryptjs_1 = __importDefault(require("bcryptjs"));
 const jwt_1 = require("../../utils/jwt");
 const env_1 = require("../../config/env");
+const prisma_1 = require("../../config/prisma");
 const credentialsLogin = async (payload) => {
     const { email, password } = payload;
-    const isUserExist = await user_model_1.User.findOne({ email });
+    const isUserExist = await prisma_1.prisma.user.findUnique({ where: { email: email } });
     // console.log(isUserExist)
     if (!isUserExist) {
         throw new AppError_1.default(http_status_codes_1.default.BAD_REQUEST, "Email address invalid");
@@ -22,7 +22,7 @@ const credentialsLogin = async (payload) => {
         throw new AppError_1.default(http_status_codes_1.default.BAD_REQUEST, "Incorrect Password");
     }
     const jwtPayload = {
-        userId: isUserExist._id,
+        userId: isUserExist.id,
         email: isUserExist.email,
         phone: isUserExist.phone,
         role: isUserExist.role

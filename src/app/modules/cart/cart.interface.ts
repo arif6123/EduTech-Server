@@ -1,7 +1,5 @@
-import { Types } from "mongoose";
-
 export interface ICartItem {
-  book: Types.ObjectId;   // Reference to Book
+  book: string;           // Reference to Book
   title: string;          // Book title (for quick display)
   price: number;          // Price at the time of adding
   copyType: "Hardcopy" | "Softcopy";
@@ -10,7 +8,7 @@ export interface ICartItem {
 }
 
 export interface ICart {
-  user: Types.ObjectId;   // Reference to User
+  user: string;           // Reference to User
   items: ICartItem[];
   totalPrice: number;     // Calculated field
   createdAt?: Date;

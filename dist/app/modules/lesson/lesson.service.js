@@ -1,16 +1,22 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.LessonService = void 0;
-const mongoose_1 = require("mongoose");
-const lesson_model_1 = require("./lesson.model");
+const prisma_1 = require("../../config/prisma");
 const createLesson = async (payload) => {
-    const lesson = await lesson_model_1.Lesson.create(payload);
+    const { section, ...rest } = payload;
+    const lesson = await prisma_1.prisma.lesson.create({
+        data: {
+            ...rest,
+            sectionId: String(section),
+        },
+    });
     return lesson;
 };
 const getLessonsBySection = async (sectionId) => {
-    const lessons = await lesson_model_1.Lesson.find({
-        section: new mongoose_1.Types.ObjectId(sectionId),
-    }).sort({ order: 1 });
+    const lessons = await prisma_1.prisma.lesson.findMany({
+        where: { sectionId },
+        orderBy: { order: "asc" },
+    });
     return lessons;
 };
 exports.LessonService = {

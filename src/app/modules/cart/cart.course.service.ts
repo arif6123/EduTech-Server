@@ -1,10 +1,25 @@
-
-import { Course } from "../course/course.model"; // assuming you have a Course model
-import AppError from "../../errorHelpers/AppError";
 import httpStatus from "http-status-codes";
-import { ICourseCart } from "./cart.course.interface";
-import { CourseCart } from "./cart.course.model";
-import { Types } from "mongoose";
+import { prisma } from "../../config/prisma";
+import AppError from "../../errorHelpers/AppError";
+
+const includeCourseCartItems = {
+  items: {
+    include: {
+      course: true,
+    },
+  },
+};
+
+const recalculateCart = async (cartId: string) => {
+  const items = await prisma.courseCartItem.findMany({ where: { cartId } });
+  const totalPrice = items.reduce((sum, item) => sum + item.price, 0);
+
+  return prisma.courseCart.update({
+    where: { id: cartId },
+    data: { totalPrice },
+    include: includeCourseCartItems,
+  });
+};
 
 const addToCart = async ({
   userId,
@@ -12,81 +27,70 @@ const addToCart = async ({
 }: {
   userId: string;
   courseId: string;
-}): Promise<ICourseCart> => {
-  // Check if course exists
-  const course = await Course.findById(courseId);
+}) => {
+  const course = await prisma.course.findUnique({ where: { id: courseId } });
   if (!course) {
     throw new AppError(httpStatus.NOT_FOUND, "Course not found");
   }
 
-  // Check if user already has a cart
-  let cart = await CourseCart.findOne({ user: userId });
+  const cart = await prisma.courseCart.upsert({
+    where: { userId },
+    update: {},
+    create: { userId },
+  });
 
-  if (!cart) {
-    // Create new cart for the user
-    cart = new CourseCart({
-      user: userId,
-      items: [
-        {
-          course: course._id,
-          title: course.title,
-          price: course.price,
-          thumbnail: course.thumbnail,
-        },
-      ],
-    });
-  } else {
-    // Check if course already exists in cart
-    const courseExists = cart.items.some(
-      (item) => item.course.toString() === courseId
-    );
+  const existingItem = await prisma.courseCartItem.findUnique({
+    where: {
+      cartId_courseId: {
+        cartId: cart.id,
+        courseId,
+      },
+    },
+  });
 
-    if (courseExists) {
-      throw new AppError(
-        httpStatus.BAD_REQUEST,
-        "Course already in cart"
-      );
-    }
-
-    // Add new course to items
-    cart.items.push({
-    course: course._id as Types.ObjectId, // <-- fixes TS error
-    title: course.title,
-    price: Number(course.price),
-    thumbnail: course.thumbnail, // optional
-    });
+  if (existingItem) {
+    throw new AppError(httpStatus.BAD_REQUEST, "Course already in cart");
   }
 
-  await cart.save();
-  return cart;
+  await prisma.courseCartItem.create({
+    data: {
+      cartId: cart.id,
+      courseId,
+      title: course.title,
+      price: Number(course.price ?? 0),
+      thumbnail: course.thumbnail,
+    },
+  });
+
+  return recalculateCart(cart.id);
 };
 
-const removeFromCart = async (
-  userId: string,
-  courseId: string
-): Promise<ICourseCart | null> => {
-  const cart = await CourseCart.findOne({ user: userId });
+const removeFromCart = async (userId: string, courseId: string) => {
+  const cart = await prisma.courseCart.findUnique({ where: { userId } });
 
   if (!cart) {
     throw new AppError(httpStatus.NOT_FOUND, "Cart not found");
   }
 
-  const itemIndex = cart.items.findIndex(
-    (item) => item.course.toString() === courseId
-  );
+  const result = await prisma.courseCartItem.deleteMany({
+    where: {
+      cartId: cart.id,
+      courseId,
+    },
+  });
 
-  if (itemIndex === -1) {
+  if (result.count === 0) {
     throw new AppError(httpStatus.NOT_FOUND, "Course not found in cart");
   }
 
-  cart.items.splice(itemIndex, 1);
-
-  await cart.save();
-  return cart;
+  return recalculateCart(cart.id);
 };
 
-const getUserCart = async (userId: string): Promise<ICourseCart | null> => {
-  const cart = await CourseCart.findOne({ user: userId }).populate("items.course");
+const getUserCart = async (userId: string) => {
+  const cart = await prisma.courseCart.findUnique({
+    where: { userId },
+    include: includeCourseCartItems,
+  });
 
   if (!cart) {
     throw new AppError(httpStatus.NOT_FOUND, "Cart not found");
@@ -94,8 +98,6 @@ const getUserCart = async (userId: string): Promise<ICourseCart | null> => {
 
   return cart;
 };
-
-
 
 export const CourseCartService = {
   addToCart,

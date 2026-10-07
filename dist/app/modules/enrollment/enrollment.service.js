@@ -1,18 +1,30 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.EnrollmentService = void 0;
-// enrollment.service.ts
-const payment_model_1 = require("../payment/payment.model");
+const prisma_1 = require("../../config/prisma");
 const getMyEnrollments = async (userId) => {
-    const enrollments = await payment_model_1.Payment.find({
-        user: userId,
-        status: "completed",
-    })
-        .populate({
-        path: "courses",
-        select: "title thumbnail instructor price description",
-    })
-        .sort({ createdAt: -1 });
+    const enrollments = await prisma_1.prisma.payment.findMany({
+        where: {
+            userId,
+            status: "completed",
+        },
+        include: {
+            courses: {
+                include: {
+                    course: {
+                        select: {
+                            title: true,
+                            thumbnail: true,
+                            instructor: true,
+                            price: true,
+                            overview: true,
+                        },
+                    },
+                },
+            },
+        },
+        orderBy: { createdAt: "desc" },
+    });
     return enrollments;
 };
 exports.EnrollmentService = {

@@ -1,12 +1,10 @@
 // payment.interface.ts
-import { Types } from "mongoose";
-
 export interface IPayment {
-  user: Types.ObjectId;
-  courses: Types.ObjectId[];
+  user: string;
+  courses: string[];
   amount: number;
   currency: string;
   paymentIntentId: string;
-  status: "pending" | "paid" | "failed";
+  status: "pending" | "completed" | "failed";
   createdAt?: Date;
 }

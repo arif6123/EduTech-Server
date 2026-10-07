@@ -1,35 +1,24 @@
-import { Types } from "mongoose";
+import { prisma } from "../../config/prisma";
 import { IBook } from "./book.interface";
-import { Book } from "./book.model";
 
-// create book 
 const createBook = async (payload: IBook) => {
-  const book = await Book.create(payload);
+  const { _id, reviews, ...data } = payload;
+  const book = await prisma.book.create({ data });
   return book;
 };
 
-
-// get all book 
 const getAllBooks = async (): Promise<IBook[]> => {
-  const books = await Book.find().lean<IBook[]>();
-  return books;
+  const books = await prisma.book.findMany();
+  return books as unknown as IBook[];
 };
 
-// single book 
 const getSingleBook = async (id: string) => {
-  if (!Types.ObjectId.isValid(id)) return null;
-
-  const book = await Book.findById(id)
-    // .populate("instructor")      // populate instructor if it's a ref
-    // .populate("instructors")     // populate multiple instructors
-    .lean();
-
+  const book = await prisma.book.findUnique({ where: { id } });
   return book;
 };
-
 
 export const BookService = {
   createBook,
   getAllBooks,
-  getSingleBook
+  getSingleBook,
 };

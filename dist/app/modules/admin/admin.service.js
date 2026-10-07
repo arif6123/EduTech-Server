@@ -1,82 +1,54 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AdminService = void 0;
-const course_model_1 = require("../course/course.model");
-const book_model_1 = require("../book/book.model");
-const user_model_1 = require("../user/user.model");
-const payment_model_1 = require("../payment/payment.model");
+const prisma_1 = require("../../config/prisma");
 const getDashboardData = async () => {
-    /* ======================
-       STAT CARDS
-    ======================= */
-    const [totalCourses, totalBooks, totalUsers, completedPayments,] = await Promise.all([
-        course_model_1.Course.countDocuments(),
-        book_model_1.Book.countDocuments(),
-        user_model_1.User.countDocuments({ role: "USER" }),
-        payment_model_1.Payment.find({ status: "completed" }),
+    const [totalCourses, totalBooks, totalUsers, completedPayments, avgCourse] = await Promise.all([
+        prisma_1.prisma.course.count(),
+        prisma_1.prisma.book.count(),
+        prisma_1.prisma.user.count({ where: { role: "USER" } }),
+        prisma_1.prisma.payment.findMany({
+            where: { status: "completed" },
+            include: { courses: true },
+        }),
+        prisma_1.prisma.course.aggregate({
+            _avg: { averageRating: true },
+        }),
     ]);
     const totalRevenue = completedPayments.reduce((sum, payment) => sum + payment.amount, 0);
     const enrolledStudents = completedPayments.reduce((sum, payment) => sum + payment.courses.length, 0);
-    const avgCourseRatingAgg = await course_model_1.Course.aggregate([
-        {
-            $group: {
-                _id: null,
-                avgRating: { $avg: "$averageRating" },
-            },
+    const enrollmentTrendMap = new Map();
+    completedPayments.forEach((payment) => {
+        const key = `${payment.createdAt.getFullYear()}-${payment.createdAt.getMonth() + 1}`;
+        enrollmentTrendMap.set(key, (enrollmentTrendMap.get(key) ?? 0) + payment.courses.length);
+    });
+    const enrollmentTrend = Array.from(enrollmentTrendMap.entries())
+        .map(([key, enrolled]) => {
+        const [year = 0, month = 0] = key.split("-").map(Number);
+        return { year, month, enrolled };
+    })
+        .sort((a, b) => a.year - b.year || a.month - b.month);
+    const paymentCourses = await prisma_1.prisma.paymentCourse.groupBy({
+        by: ["courseId"],
+        where: {
+            payment: { status: "completed" },
         },
-    ]);
-    const avgCourseRating = avgCourseRatingAgg[0]?.avgRating || 0;
-    /* ======================
-       ENROLLMENT TREND (MONTHLY)
-    ======================= */
-    const enrollmentTrend = await payment_model_1.Payment.aggregate([
-        { $match: { status: "completed" } },
-        { $unwind: "$courses" },
-        {
-            $group: {
-                _id: {
-                    year: { $year: "$createdAt" },
-                    month: { $month: "$createdAt" },
-                },
-                enrolled: { $sum: 1 },
-            },
-        },
-        { $sort: { "_id.year": 1, "_id.month": 1 } },
-    ]);
-    /* ======================
-       COURSE POPULARITY
-    ======================= */
-    const coursePopularity = await payment_model_1.Payment.aggregate([
-        { $match: { status: "completed" } },
-        { $unwind: "$courses" },
-        {
-            $group: {
-                _id: "$courses",
-                total: { $sum: 1 },
-            },
-        },
-        {
-            $lookup: {
-                from: "courses",
-                localField: "_id",
-                foreignField: "_id",
-                as: "course",
-            },
-        },
-        { $unwind: "$course" },
-        {
-            $project: {
-                _id: 0,
-                name: "$course.title",
-                value: "$total",
-            },
-        },
-        { $sort: { value: -1 } },
-        { $limit: 5 },
-    ]);
-    /* ======================
-       FINAL RESPONSE SHAPE
-    ======================= */
+        _count: { courseId: true },
+        orderBy: { _count: { courseId: "desc" } },
+        take: 5,
+    });
+    const courses = await prisma_1.prisma.course.findMany({
+        where: { id: { in: paymentCourses.map((item) => item.courseId) } },
+        select: { id: true, title: true },
+    });
+    const coursePopularity = paymentCourses.map((item) => {
+        const course = courses.find((entry) => entry.id === item.courseId);
+        return {
+            name: course?.title ?? "Unknown course",
+            value: item._count.courseId,
+        };
+    });
+    const avgCourseRating = avgCourse._avg.averageRating ?? 0;
     return {
         stats: {
             activeCourses: totalCourses,

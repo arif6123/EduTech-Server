@@ -1,8 +1,7 @@
-import { Types } from "mongoose";
 export interface IReview {
-    _id?: Types.ObjectId;
-    course: Types.ObjectId;
-    user: Types.ObjectId;
+    _id?: string;
+    course: string;
+    user: string;
     rating: number;
     comment: string;
     createdAt?: Date;

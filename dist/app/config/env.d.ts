@@ -1,6 +1,6 @@
 interface EnvConfig {
     PORT: string;
-    DB_URL: string;
+    DATABASE_URL: string;
     NODE_ENV: "development" | "production";
     JWT_ACCESS_SECRET: string;
     JWT_ACCESS_EXPIRES: string;

@@ -8,7 +8,7 @@ const http_status_codes_1 = __importDefault(require("http-status-codes"));
 const AppError_1 = __importDefault(require("../errorHelpers/AppError"));
 const jwt_1 = require("../utils/jwt");
 const env_1 = require("../config/env");
-const user_model_1 = require("../modules/user/user.model");
+const prisma_1 = require("../config/prisma");
 const checkAuth = (...authRoles) => async (req, res, next) => {
     try {
         const accessToken = req.headers.authorization || req.cookies.accessToken;
@@ -16,7 +16,9 @@ const checkAuth = (...authRoles) => async (req, res, next) => {
             throw new AppError_1.default(403, "No Token Recieved");
         }
         const verifiedToken = (0, jwt_1.verifyToken)(accessToken, env_1.envVars.JWT_ACCESS_SECRET);
-        const isUserExist = await user_model_1.User.findOne({ email: verifiedToken.email });
+        const isUserExist = await prisma_1.prisma.user.findUnique({
+            where: { email: verifiedToken.email },
+        });
         if (!isUserExist) {
             throw new AppError_1.default(http_status_codes_1.default.BAD_REQUEST, "User does not exist");
         }

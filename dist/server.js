@@ -3,13 +3,13 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-const mongoose_1 = __importDefault(require("mongoose"));
 const env_1 = require("./app/config/env");
 const app_1 = __importDefault(require("./app"));
+const prisma_1 = require("./app/config/prisma");
 let server;
 const startServer = async () => {
     try {
-        await mongoose_1.default.connect(env_1.envVars.DB_URL);
+        await prisma_1.prisma.$connect();
         console.log("Connected to DB!!");
         server = app_1.default.listen(5000, () => {
             console.log(`Server is listening to port ${env_1.envVars.PORT}`);
@@ -17,8 +17,8 @@ const startServer = async () => {
         // Example usage: handle SIGTERM for clean shutdown
         process.on("SIGTERM", () => {
             console.log("SIGTERM received. Closing server...");
-            server.close(() => {
-                mongoose_1.default.disconnect();
+            server.close(async () => {
+                await prisma_1.prisma.$disconnect();
                 console.log("Server closed and DB disconnected");
             });
         });

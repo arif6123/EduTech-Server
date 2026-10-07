@@ -1,6 +1,3 @@
-import { Types } from "mongoose";
-
-
 export enum Role {
   ADMIN = "ADMIN",
   USER = "USER", // for EduTech you might rename this to STUDENT or TEACHER later
@@ -41,8 +38,8 @@ export interface IUser {
 
 
   // EduTech extensions (future use)
-  enrolledCourses?: Types.ObjectId[];
-  purchasedBooks?: Types.ObjectId[];
-  examsTaken?: Types.ObjectId[];
-  results?: Types.ObjectId[];
+  enrolledCourses?: string[];
+  purchasedBooks?: string[];
+  examsTaken?: string[];
+  results?: string[];
 }

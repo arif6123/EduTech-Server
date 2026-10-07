@@ -1,13 +1,13 @@
 import { Server } from "http";
-import mongoose from "mongoose";
 import { envVars } from "./app/config/env";
 import app from "./app";
+import { prisma } from "./app/config/prisma";
 
 let server: Server;
 
 const startServer = async () => {
   try {
-    await mongoose.connect(envVars.DB_URL);
+    await prisma.$connect();
     console.log("Connected to DB!!");
 
     server = app.listen(5000, () => {
@@ -17,8 +17,8 @@ const startServer = async () => {
     // Example usage: handle SIGTERM for clean shutdown
     process.on("SIGTERM", () => {
       console.log("SIGTERM received. Closing server...");
-      server.close(() => {
-        mongoose.disconnect();
+      server.close(async () => {
+        await prisma.$disconnect();
         console.log("Server closed and DB disconnected");
       });
     });

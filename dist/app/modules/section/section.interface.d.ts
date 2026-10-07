@@ -1,6 +1,5 @@
-import { Types } from "mongoose";
 export interface ISection {
-    course: Types.ObjectId;
+    course: string;
     title: string;
     order?: number;
 }

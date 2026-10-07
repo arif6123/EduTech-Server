@@ -1,5 +1,3 @@
-import { Types } from "mongoose";
-
 export enum CourseLevel {
   BEGINNER = "Beginner",
   INTERMEDIATE = "Intermediate",
@@ -25,14 +23,14 @@ export enum CourseClassLevel {
 }
 
 export interface IInstructor {
-  _id?: string | Types.ObjectId;
+  _id?: string;
   name: string;
   photo?: string;
   status?: string; // e.g. "Professor", "Senior Instructor"
 }
 
 export interface IReview {
-  user: Types.ObjectId; // reference to User
+  user: string; // reference to User
   rating: number;       // 1–5 stars
   comment?: string;
   createdAt?: Date;
@@ -51,7 +49,7 @@ export interface ICurriculumSection {
 }
 
 export interface ICourse {
-  _id?: string | Types.ObjectId;
+  _id?: string;
   title: string;
   category: CourseCategory;     // Academic / Technology / Business / Arts
   subject: string;              // Physics / Chemistry / Web Dev
