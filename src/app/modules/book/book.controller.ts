@@ -23,13 +23,14 @@ const createBook = catchAsync(async(req:Request, res: Response, next: NextFuncti
 
 // getAllBooks
 const getAllBooks = catchAsync(async (req: Request, res: Response) => {
-  const books = await BookService.getAllBooks();
+  const result = await BookService.getAllBooks(req.query);
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
     message: "Books retrieved successfully",
-    data: books,
+    meta: result.meta,
+    data: result.data,
   });
 });
 

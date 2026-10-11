@@ -73,10 +73,27 @@ export interface ICourse {
 }
 
 export interface CourseFilterQuery {
-  minRating?: string;
-  language?: string;
-  level?: string;
+  searchTerm?: string;
   category?: string;
+  subject?: string;
+  classLevel?: string;
+  level?: string;
+  language?: string;
   minPrice?: string;
   maxPrice?: string;
+  minRating?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+  page?: string;
+  limit?: string;
+}
+
+export interface ICoursePaginationResult {
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPage: number;
+  };
+  data: ICourse[];
 }

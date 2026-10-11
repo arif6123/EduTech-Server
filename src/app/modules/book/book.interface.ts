@@ -19,7 +19,31 @@ export interface IBook {
   publishedDate?: Date;
   reviews?: IReview[];
   rating?: number; // average rating
-  stock?: number; // if you sell physical books
   createdAt?: Date;
   updatedAt?: Date;
+}
+
+export interface BookFilterQuery {
+  searchTerm?: string;
+  category?: string;
+  copyType?: string;
+  language?: string;
+  author?: string;
+  minPrice?: string;
+  maxPrice?: string;
+  minRating?: string;
+  sortBy?: string;
+  sortOrder?: "asc" | "desc";
+  page?: string;
+  limit?: string;
+}
+
+export interface IBookPaginationResult {
+  meta: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPage: number;
+  };
+  data: IBook[];
 }

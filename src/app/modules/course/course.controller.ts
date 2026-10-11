@@ -21,13 +21,14 @@ const createCourse = catchAsync(
 );
 
 const getAllCourses = catchAsync(async (req: Request, res: Response) => {
-  const courses = await CourseService.getAllCourses(req.query);
+  const result = await CourseService.getAllCourses(req.query);
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
     success: true,
     message: "Courses retrieved successfully",
-    data: courses,
+    meta: result.meta,
+    data: result.data,
   });
 });
 
