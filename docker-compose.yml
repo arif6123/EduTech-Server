@@ -1,4 +1,5 @@
 services:
+  # ১. PostgreSQL ডাটাবেজ সার্ভিস
   postgres:
     image: postgres:16-alpine
     container_name: edutech-postgres
@@ -8,14 +9,48 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: edutech
     ports:
-      - "5433:5432"
+      - "5433:5432" # লোকাল পিসি থেকে pgAdmin বা Prisma Studio ব্যবহারের জন্য
     volumes:
       - edutech-postgres-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d edutech"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
       retries: 5
 
+  # ২. Node.js Express ব্যাকএন্ড সার্ভার সার্ভিস
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: edutech-server
+    restart: unless-stopped
+    ports:
+      - "5000:5000" # এপিআই এক্সেস পোর্ট
+    env_file:
+      - .env # JWT, Stripe ও অন্যান্য ভেরিয়েবল লোড করবে
+    environment:
+      # ডকার নেটওয়ার্কে ডাটাবেজের হোস্টনেম 'postgres' এবং পোর্ট 5432
+      DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/edutech?schema=public"
+      PORT: 5000
+    depends_on:
+      postgres:
+        condition: service_healthy # ডাটাবেজ সম্পূর্ণ রেডি হওয়ার পরই সার্ভার স্টার্ট হবে
+
+      # ৩. Prisma Studio সার্ভিস (ব্রাউজারে ডাটাবেজ দেখার জন্য)
+  studio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: edutech-studio
+    restart: unless-stopped
+    ports:
+      - "5555:5555"
+    command: ["npx", "prisma", "studio", "--schema", "prisma/schema", "--browser", "none"]
+    environment:
+      DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/edutech?schema=public"
+    depends_on:
+      postgres:
+        condition: service_healthy
 volumes:
   edutech-postgres-data:
