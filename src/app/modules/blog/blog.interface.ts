@@ -5,6 +5,8 @@ export interface IBlogFilterQuery {
   category?: string;
   visibility?: BlogVisibility;
   isEveryoneTagged?: boolean;
+  page?: string | number;
+  limit?: string | number;
 }
 
 export interface ICreateBlogPayload {

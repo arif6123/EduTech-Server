@@ -22,7 +22,8 @@ const getAllBlogs = catchAsync(async (req: Request, res: Response) => {
   res.status(httpStatus.OK).json({
     success: true,
     message: "Blogs retrieved successfully",
-    data: result,
+    meta: result.meta,
+    data: result.data,
   });
 });
 

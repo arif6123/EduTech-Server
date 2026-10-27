@@ -36,6 +36,7 @@ const createBlog = async (
   return blog;
 };
 
+// পেজিনেশন ও পিনড ব্লগ অর্ডারিংসহ সব ব্লগ ফেচ করা
 const getAllBlogs = async (query: IBlogFilterQuery, currentUserId?: string) => {
   const where: any = {};
 
@@ -58,41 +59,62 @@ const getAllBlogs = async (query: IBlogFilterQuery, currentUserId?: string) => {
 
   const now = new Date();
 
-  const blogs = await prisma.blog.findMany({
-    where,
-    include: {
-      author: {
-        select: { id: true, name: true, picture: true },
-      },
-      _count: {
-        select: { likes: true, comments: true },
-      },
-      likes: currentUserId
-        ? {
-            where: { userId: currentUserId },
-            select: { id: true },
-          }
-        : false,
+  // মেয়াদ শেষ হওয়া পিনড ব্লগগুলো আনপিন করে দেওয়া যাতে DB লেভেলে সঠিক সর্টিং হয়
+  await prisma.blog.updateMany({
+    where: {
+      isPinned: true,
+      pinnedUntil: { lt: now },
     },
-    orderBy: { createdAt: "desc" },
+    data: {
+      isPinned: false,
+      pinnedUntil: null,
+    },
   });
 
-  const sortedBlogs = blogs.sort((a, b) => {
-    const isAPinnedActive =
-      a.isPinned && (!a.pinnedUntil || new Date(a.pinnedUntil) > now);
-    const isBPinnedActive =
-      b.isPinned && (!b.pinnedUntil || new Date(b.pinnedUntil) > now);
+  // ডিফল্ট পেজিনেশন: প্রতি পেজে ১২টি ব্লগ (সর্বোচ্চ ১০০)
+  const page = Math.max(Number(query.page) || 1, 1);
+  const limit = Math.min(Math.max(Number(query.limit) || 12, 1), 100);
+  const skip = (page - 1) * limit;
 
-    if (isAPinnedActive && !isBPinnedActive) return -1;
-    if (!isAPinnedActive && isBPinnedActive) return 1;
-    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-  });
+  const [blogs, total] = await Promise.all([
+    prisma.blog.findMany({
+      where,
+      skip,
+      take: limit,
+      include: {
+        author: {
+          select: { id: true, name: true, picture: true },
+        },
+        _count: {
+          select: { likes: true, comments: true },
+        },
+        likes: currentUserId
+          ? {
+              where: { userId: currentUserId },
+              select: { id: true },
+            }
+          : false,
+      },
+      orderBy: [{ isPinned: "desc" }, { createdAt: "desc" }],
+    }),
+    prisma.blog.count({ where }),
+  ]);
 
-  return sortedBlogs.map((blog) => ({
+  const formattedBlogs = blogs.map((blog) => ({
     ...blog,
     isLikedByMe: Array.isArray(blog.likes) ? blog.likes.length > 0 : false,
     likes: undefined,
   }));
+
+  return {
+    meta: {
+      page,
+      limit,
+      total,
+      totalPage: Math.ceil(total / limit),
+    },
+    data: formattedBlogs,
+  };
 };
 
 const getSingleBlog = async (id: string, currentUserId?: string) => {

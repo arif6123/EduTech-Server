@@ -18,7 +18,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # ২. Node.js Express ব্যাকএন্ড সার্ভার সার্ভিস
+  # ২. Node.js Express ব্যাকএন্ড সার্ভার সার্ভিস (Auto-Reload / Dev Mode)
   server:
     build:
       context: .
@@ -33,11 +33,19 @@ services:
       # ডকার নেটওয়ার্কে ডাটাবেজের হোস্টনেম 'postgres' এবং পোর্ট 5432
       DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/edutech?schema=public"
       PORT: 5000
+    volumes:
+      # লোকাল src এবং prisma ফোল্ডার ডকারের সাথে লাইভ সিঙ্ক থাকবে
+      - ./src:/app/src
+      - ./prisma:/app/prisma
+    # কোড পরিবর্তন করলেই অটোমেটিক রিস্টার্ট হবে (--poll উইন্ডোজে ফাইল চেঞ্জ ডিটেক্ট নিশ্চিত করে)
+    command: >
+      sh -c "npx prisma migrate deploy --schema prisma/schema &&
+             npx ts-node-dev --respawn --poll --transpile-only ./src/server.ts"
     depends_on:
       postgres:
         condition: service_healthy # ডাটাবেজ সম্পূর্ণ রেডি হওয়ার পরই সার্ভার স্টার্ট হবে
 
-      # ৩. Prisma Studio সার্ভিস (ব্রাউজারে ডাটাবেজ দেখার জন্য)
+  # ৩. Prisma Studio সার্ভিস (ব্রাউজারে ডাটাবেজ দেখার জন্য)
   studio:
     build:
       context: .
@@ -52,5 +60,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
 volumes:
   edutech-postgres-data:
