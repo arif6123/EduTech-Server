@@ -1,7 +1,7 @@
 services:
   # ১. PostgreSQL ডাটাবেজ সার্ভিস
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: edutech-postgres
     restart: unless-stopped
     environment:
@@ -39,7 +39,8 @@ services:
       - ./prisma:/app/prisma
     # কোড পরিবর্তন করলেই অটোমেটিক রিস্টার্ট হবে (--poll উইন্ডোজে ফাইল চেঞ্জ ডিটেক্ট নিশ্চিত করে)
     command: >
-      sh -c "npx prisma migrate deploy --schema prisma/schema &&
+      sh -c "npx prisma generate --schema prisma/schema &&
+             npx prisma migrate deploy --schema prisma/schema &&
              npx ts-node-dev --respawn --poll --transpile-only ./src/server.ts"
     depends_on:
       postgres:

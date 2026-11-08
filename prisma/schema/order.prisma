@@ -26,20 +26,20 @@ model BookOrder {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  items           BookOrderItem[]
+  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items BookOrderItem[]
 }
 
 model BookOrderItem {
-  id       String    @id @default(uuid())
+  id       String   @id @default(uuid())
   orderId  String
   bookId   String
   copyType CopyType
   price    Float
-  quantity Int       @default(1)
+  quantity Int      @default(1)
 
-  order    BookOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  book     Book      @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  order BookOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  book  Book      @relation(fields: [bookId], references: [id], onDelete: Cascade)
 }
 
 model UserBookLibrary {
@@ -48,8 +48,8 @@ model UserBookLibrary {
   bookId     String
   unlockedAt DateTime @default(now())
 
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  book       Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
 
   @@unique([userId, bookId])
 }
@@ -66,5 +66,5 @@ model UserAddress {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

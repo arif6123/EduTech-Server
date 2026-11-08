@@ -9,31 +9,39 @@ enum IsActive {
 }
 
 model User {
-  id            String         @id @default(uuid())
-  name          String
-  email         String         @unique
-  password      String?
-  role          Role           @default(USER)
-  phone         String?
-  picture       String?
-  address       String?
-  isDeleted     Boolean        @default(false)
-  isActive      IsActive       @default(ACTIVE)
-  isVerified    Boolean        @default(false)
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  auths         AuthProvider[]
-  bookCart      BookCart?
-  courseCart    CourseCart?
-  bookReviews   BookReview[]
-  courseReviews Review[]
-  payments      Payment[]
-  blogs         Blog[]
-  blogLikes     BlogLike[]
-  blogComments  BlogComment[]
-  bookOrders    BookOrder[]
-  bookLibrary   UserBookLibrary[]
-  addresses     UserAddress[]
+  id                      String                   @id @default(uuid())
+  name                    String
+  email                   String                   @unique
+  password                String?
+  role                    Role                     @default(USER)
+  phone                   String?
+  picture                 String?
+  address                 String?
+  isDeleted               Boolean                  @default(false)
+  isActive                IsActive                 @default(ACTIVE)
+  isVerified              Boolean                  @default(false)
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  auths                   AuthProvider[]
+  bookCart                BookCart?
+  courseCart              CourseCart?
+  bookReviews             BookReview[]
+  courseReviews           Review[]
+  payments                Payment[]
+  blogs                   Blog[]
+  blogLikes               BlogLike[]
+  blogComments            BlogComment[]
+  bookOrders              BookOrder[]
+  bookLibrary             UserBookLibrary[]
+  addresses               UserAddress[]
+  creditWalle             CreditWallet[]
+  creditPurchase          CreditPurchase[]
+  mcqSets                 McqSet[]
+  examRegistrations       ExamRegistration[]
+  examAttempts            ExamAttempt[]
+  lessonProgresses        LessonProgress[]
+  courseEnrollments       CourseEnrollment[]
+  aiMcqGenerationRequests AiMcqGenerationRequest[]
 }
 
 model AuthProvider {

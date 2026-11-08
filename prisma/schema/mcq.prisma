@@ -1,0 +1,161 @@
+enum McqType {
+  SCHEDULED
+  AI_GENERATED
+}
+
+enum QuestionSource {
+  ADMIN
+  AI
+}
+
+enum McqOption {
+  A
+  B
+  C
+  D
+}
+
+enum AiMcqGenerationStatus {
+  PENDING
+  GENERATING
+  COMPLETED
+  FAILED
+}
+
+model McqSet {
+  id              String    @id @default(uuid())
+  title           String
+  type            McqType
+  createdBy       String    @map("created_by")
+  classLevel      Int       @map("class_level")
+  subject         String
+  // AI practice sets do not require a schedule.
+  startTime       DateTime? @map("start_time") @db.Timestamptz(3)
+  endTime         DateTime? @map("end_time") @db.Timestamptz(3)
+  durationMinutes Int?      @map("duration_minutes")
+  isPublished     Boolean   @default(false) @map("is_published")
+  creditsSpent    Int       @default(0) @map("credits_spent")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  creator       User               @relation(fields: [createdBy], references: [id])
+  questions     SetQuestion[]
+  registrations ExamRegistration[]
+  attempts      ExamAttempt[]
+
+  generationRequest AiMcqGenerationRequest?
+
+  @@index([createdBy, createdAt])
+  @@index([type, isPublished, startTime])
+  @@map("mcq_sets")
+}
+
+model QuestionBank {
+  id            String                      @id @default(uuid())
+  question      String                      @db.Text
+  optionA       String                      @map("option_a") @db.Text
+  optionB       String                      @map("option_b") @db.Text
+  optionC       String                      @map("option_c") @db.Text
+  optionD       String                      @map("option_d") @db.Text
+  correctOption McqOption                   @map("correct_option")
+  explanation   String                      @db.Text
+  classLevel    Int                         @map("class_level")
+  subject       String
+  chapter       String
+  source        QuestionSource
+  embedding     Unsupported("vector(768)")?
+  createdAt     DateTime                    @default(now()) @map("created_at")
+
+  sets    SetQuestion[]
+  answers ExamAnswer[]
+
+  @@index([classLevel, subject, chapter])
+  @@map("question_bank")
+}
+
+model SetQuestion {
+  id            String @id @default(uuid())
+  setId         String @map("set_id")
+  questionId    String @map("question_id")
+  questionOrder Int    @map("question_order")
+
+  set      McqSet       @relation(fields: [setId], references: [id], onDelete: Cascade)
+  question QuestionBank @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([setId, questionId])
+  @@unique([setId, questionOrder])
+  @@index([questionId])
+  @@map("set_questions")
+}
+
+model ExamRegistration {
+  id           String   @id @default(uuid())
+  setId        String   @map("set_id")
+  studentId    String   @map("student_id")
+  registeredAt DateTime @default(now()) @map("registered_at")
+
+  set     McqSet @relation(fields: [setId], references: [id], onDelete: Restrict)
+  student User   @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([setId, studentId])
+  @@index([studentId])
+  @@map("exam_registrations")
+}
+
+model ExamAttempt {
+  id          String    @id @default(uuid())
+  setId       String    @map("set_id")
+  studentId   String    @map("student_id")
+  // Fractional scores support negative marking; null means not graded.
+  score       Decimal?  @db.Decimal(10, 2)
+  startedAt   DateTime  @default(now()) @map("started_at")
+  deadlineAt  DateTime? @map("deadline_at") @db.Timestamptz(3)
+  submittedAt DateTime? @map("submitted_at")
+
+  set     McqSet       @relation(fields: [setId], references: [id], onDelete: Restrict)
+  student User         @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  answers ExamAnswer[]
+
+  @@unique([setId, studentId])
+  @@index([studentId])
+  @@map("exam_attempts")
+}
+
+model ExamAnswer {
+  id             String     @id @default(uuid())
+  attemptId      String     @map("attempt_id")
+  questionId     String     @map("question_id")
+  selectedOption McqOption? @map("selected_option")
+  isCorrect      Boolean?   @map("is_correct")
+
+  attempt  ExamAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question QuestionBank @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([attemptId, questionId])
+  @@index([questionId])
+  @@map("exam_answers")
+}
+
+model AiMcqGenerationRequest {
+  id             String                @id @default(uuid())
+  userId         String                @map("user_id")
+  mcqSetId       String?               @unique @map("mcq_set_id")
+  title          String?               @db.VarChar(200)
+  classLevel     Int                   @map("class_level")
+  subject        String                @db.VarChar(100)
+  topic          String                @db.VarChar(200)
+  requestedCount Int                   @default(20) @map("requested_count")
+  status         AiMcqGenerationStatus @default(PENDING)
+  failureCode    String?               @map("failure_code") @db.VarChar(50)
+  createdAt      DateTime              @default(now()) @map("created_at")
+  startedAt      DateTime?             @map("started_at")
+  completedAt    DateTime?             @map("completed_at")
+  failedAt       DateTime?             @map("failed_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  mcqSet McqSet? @relation(fields: [mcqSetId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("ai_mcq_generation_requests")
+}

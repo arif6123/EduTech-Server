@@ -1,0 +1,85 @@
+enum CreditTransactionType {
+  PURCHASE
+  USAGE
+  REFUND
+  BONUS
+  ADJUSTMENT
+  RESERVE
+  RELEASE
+}
+
+enum CreditPurchaseStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+model CreditPackage {
+  id        String   @id @default(uuid())
+  name      String   @db.VarChar(100)
+  credits   Int
+  price     Decimal  @db.Decimal(10, 2)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  purchases CreditPurchase[]
+
+  @@map("credit_packages")
+}
+
+model CreditWallet {
+  id               String    @id @default(uuid())
+  studentId        String    @unique @map("student_id")
+  balance          Int       @default(0)
+  reservedBalance  Int       @default(0) @map("reserved_balance")
+  lastDailyClaimAt DateTime? @map("last_daily_claim_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  student      User                @relation(fields: [studentId], references: [id])
+  transactions CreditTransaction[]
+
+  @@map("credit_wallets")
+}
+
+model CreditTransaction {
+  id             String                @id @default(uuid())
+  walletId       String                @map("wallet_id")
+  type           CreditTransactionType
+  amount         Int
+  balanceAfter   Int                   @map("balance_after")
+  referenceId    String?               @map("reference_id")
+  idempotencyKey String                @unique @map("idempotency_key") @db.VarChar(150)
+  createdAt      DateTime              @default(now()) @map("created_at")
+
+  wallet   CreditWallet    @relation(fields: [walletId], references: [id])
+  purchase CreditPurchase? @relation("PurchaseCreditTransaction")
+
+  @@index([walletId, createdAt])
+  @@index([referenceId])
+  @@map("credit_transactions")
+}
+
+model CreditPurchase {
+  id               String               @id @default(uuid())
+  studentId        String               @map("student_id")
+  packageId        String               @map("package_id")
+  credits          Int
+  amount           Decimal              @db.Decimal(10, 2)
+  currency         String               @default("BDT") @db.VarChar(3)
+  paymentProvider  String               @map("payment_provider") @db.VarChar(30)
+  paymentReference String?              @unique @map("payment_reference") @db.VarChar(150)
+  status           CreditPurchaseStatus @default(PENDING)
+  createdAt        DateTime             @default(now()) @map("created_at")
+  paidAt           DateTime?            @map("paid_at")
+
+  student User          @relation(fields: [studentId], references: [id])
+  package CreditPackage @relation(fields: [packageId], references: [id])
+
+  transactionId String?            @unique @map("transaction_id")
+  transaction   CreditTransaction? @relation("PurchaseCreditTransaction", fields: [transactionId], references: [id])
+
+  @@index([studentId, status])
+  @@map("credit_purchases")
+}
