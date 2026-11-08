@@ -1,0 +1,635 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { CreditPurchaseStatus, CreditTransactionType, Prisma } from "@prisma/client";
+import httpStatus from "http-status-codes";
+import { prisma } from "../../config/prisma";
+import { stripe } from "../../config/stripe";
+import AppError from "../../errorHelpers/AppError";
+import {
+  ICreateCreditPackagePayload,
+  IUpdateCreditPackagePayload,
+  ITogglePackageStatusPayload,
+  ICreditPurchaseFilterQuery,
+  ICreditTransactionFilterQuery,
+  IDailyRewardInfo,
+} from "./credit.interface";
+
+const MAX_LIVE_PACKAGES = 4;
+const DAILY_FREE_CREDITS = 2;
+
+// অ্যাডমিন কর্তৃক নতুন ক্রেডিট প্যাকেজ তৈরি
+const createCreditPackage = async (payload: ICreateCreditPackagePayload) => {
+  const { name, credits, price, isActive = false } = payload;
+
+  if (!name || !credits || price === undefined) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      "Package name, credits and price are required"
+    );
+  }
+
+  if (Number(credits) <= 0) {
+    throw new AppError(httpStatus.BAD_REQUEST, "Credits must be greater than 0");
+  }
+
+  if (Number(price) < 0) {
+    throw new AppError(httpStatus.BAD_REQUEST, "Price cannot be negative");
+  }
+
+  // লাইভ হিসেবে তৈরি করতে চাইলে ৪টির লিমিট চেক করা
+  if (isActive === true) {
+    const liveCount = await prisma.creditPackage.count({
+      where: { isActive: true },
+    });
+    if (liveCount >= MAX_LIVE_PACKAGES) {
+      throw new AppError(
+        httpStatus.BAD_REQUEST,
+        `Maximum ${MAX_LIVE_PACKAGES} packages can be live on store. Please create as draft or turn off an existing live package.`
+      );
+    }
+  }
+
+  const newPackage = await prisma.creditPackage.create({
+    data: {
+      name: name.trim(),
+      credits: Number(credits),
+      price: Number(price),
+      isActive,
+    },
+  });
+
+  return newPackage;
+};
+
+// স্টুডেন্টদের জন্য শুধুমাত্র সক্রিয় (LIVE ON STORE) প্যাকেজ লিস্ট আনা
+const getAllCreditPackages = async () => {
+  return prisma.creditPackage.findMany({
+    where: { isActive: true },
+    orderBy: { credits: "asc" },
+  });
+};
+
+// অ্যাডমিন প্যানেলের জন্য সব প্যাকেজ (LIVE + DRAFT) আনা
+const getAllCreditPackagesAdmin = async () => {
+  return prisma.creditPackage.findMany({
+    orderBy: [{ isActive: "desc" }, { createdAt: "desc" }],
+  });
+};
+
+// ক্রেডিট প্যাকেজ লাইভ/ড্রাফট স্ট্যাটাস টগল করা (সর্বোচ্চ ৪টি লাইভ রাখার সুরক্ষা সহ)
+const togglePackageStatus = async (
+  packageId: string,
+  payload?: ITogglePackageStatusPayload
+) => {
+  const isPackageExist = await prisma.creditPackage.findUnique({
+    where: { id: packageId },
+  });
+
+  if (!isPackageExist) {
+    throw new AppError(httpStatus.NOT_FOUND, "Credit package not found");
+  }
+
+  const targetStatus =
+    payload?.isActive !== undefined ? payload.isActive : !isPackageExist.isActive;
+
+  if (targetStatus === true && !isPackageExist.isActive) {
+    const liveCount = await prisma.creditPackage.count({
+      where: { isActive: true },
+    });
+
+    if (liveCount >= MAX_LIVE_PACKAGES) {
+      throw new AppError(
+        httpStatus.BAD_REQUEST,
+        `Maximum ${MAX_LIVE_PACKAGES} packages can be live on store simultaneously. Please turn off another package first.`
+      );
+    }
+  }
+
+  const updatedPackage = await prisma.creditPackage.update({
+    where: { id: packageId },
+    data: { isActive: targetStatus },
+  });
+
+  return updatedPackage;
+};
+
+// অ্যাডমিন কর্তৃক প্যাকেজের তথ্য আপডেট
+const updateCreditPackage = async (
+  packageId: string,
+  payload: IUpdateCreditPackagePayload
+) => {
+  const isPackageExist = await prisma.creditPackage.findUnique({
+    where: { id: packageId },
+  });
+
+  if (!isPackageExist) {
+    throw new AppError(httpStatus.NOT_FOUND, "Credit package not found");
+  }
+
+  const updateData: Prisma.CreditPackageUpdateInput = {};
+
+  if (payload.name !== undefined) {
+    updateData.name = payload.name.trim();
+  }
+  if (payload.credits !== undefined) {
+    updateData.credits = Number(payload.credits);
+  }
+  if (payload.price !== undefined) {
+    updateData.price = Number(payload.price);
+  }
+  if (payload.isActive !== undefined) {
+    if (payload.isActive === true && !isPackageExist.isActive) {
+      const liveCount = await prisma.creditPackage.count({
+        where: { isActive: true },
+      });
+      if (liveCount >= MAX_LIVE_PACKAGES) {
+        throw new AppError(
+          httpStatus.BAD_REQUEST,
+          `Maximum ${MAX_LIVE_PACKAGES} packages can be live on store simultaneously. Please turn off another package first.`
+        );
+      }
+    }
+    updateData.isActive = Boolean(payload.isActive);
+  }
+
+  const updatedPackage = await prisma.creditPackage.update({
+    where: { id: packageId },
+    data: updateData,
+  });
+
+  return updatedPackage;
+};
+
+// ক্রেডিট প্যাকেজ ডিলিট করা
+const deleteCreditPackage = async (packageId: string) => {
+  const isPackageExist = await prisma.creditPackage.findUnique({
+    where: { id: packageId },
+  });
+
+  if (!isPackageExist) {
+    throw new AppError(httpStatus.NOT_FOUND, "Credit package not found");
+  }
+
+  const purchaseCount = await prisma.creditPurchase.count({
+    where: { packageId },
+  });
+
+  if (purchaseCount > 0) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      "Cannot delete this package because it has existing purchase records. Please move it to DRAFT / OFF instead."
+    );
+  }
+
+  const deletedPackage = await prisma.creditPackage.delete({
+    where: { id: packageId },
+  });
+
+  return deletedPackage;
+};
+
+// অ্যাডমিন ড্যাশবোর্ডের জন্য সব ক্রেডিট পারচেজ অর্ডার ফেচ করা (সার্চ ও পেজিনেশন সহ)
+const getAllCreditPurchasesAdmin = async (query: ICreditPurchaseFilterQuery) => {
+  const where: any = {};
+
+  if (query.status) {
+    where.status = query.status;
+  }
+
+  if (query.searchTerm) {
+    where.OR = [
+      { paymentReference: { contains: query.searchTerm, mode: "insensitive" } },
+      { student: { name: { contains: query.searchTerm, mode: "insensitive" } } },
+      { student: { email: { contains: query.searchTerm, mode: "insensitive" } } },
+    ];
+  }
+
+  const page = Math.max(Number(query.page) || 1, 1);
+  const limit = Math.min(Math.max(Number(query.limit) || 10, 1), 100);
+  const skip = (page - 1) * limit;
+
+  const [purchases, total] = await Promise.all([
+    prisma.creditPurchase.findMany({
+      where,
+      skip,
+      take: limit,
+      include: {
+        student: {
+          select: { id: true, name: true, email: true, phone: true },
+        },
+        package: {
+          select: { id: true, name: true, credits: true, price: true },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.creditPurchase.count({ where }),
+  ]);
+
+  return {
+    meta: {
+      page,
+      limit,
+      total,
+      totalPage: Math.ceil(total / limit),
+    },
+    data: purchases,
+  };
+};
+
+// স্টুডেন্টের নিজস্ব ক্রেডিট কেনার হিস্ট্রি দেখা
+const getMyCreditPurchases = async (studentId: string) => {
+  return prisma.creditPurchase.findMany({
+    where: { studentId },
+    include: {
+      package: {
+        select: { id: true, name: true, credits: true, price: true },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+};
+
+/**
+ * স্টুডেন্টের ওয়ালেট ব্যালেন্স ফেচ এবং স্বয়ংক্রিয় দৈনিক ২ ফ্রি ক্রেডিট চেক ও অ্যাওয়ার্ড
+ */
+const getMyWallet = async (studentId: string) => {
+  const now = new Date();
+  const todayDateStr = now.toISOString().split("T")[0]; // YYYY-MM-DD
+
+  // ওয়ালেট খুঁজে বের করা অথবা নতুন স্টুডেন্ট হলে তৈরি করা
+  let wallet = await prisma.creditWallet.findUnique({
+    where: { studentId },
+  });
+
+  if (!wallet) {
+    wallet = await prisma.creditWallet.create({
+      data: {
+        studentId,
+        balance: 0,
+        reservedBalance: 0,
+      },
+    });
+  }
+
+  // চেক: আজ কি ইতিমধ্যে দৈনিক ফ্রি ক্রেডিট ক্লেইম করা হয়েছে?
+  const lastClaimDateStr = wallet.lastDailyClaimAt
+    ? wallet.lastDailyClaimAt.toISOString().split("T")[0]
+    : null;
+
+  const isEligibleForDailyReward = lastClaimDateStr !== todayDateStr;
+  let dailyReward: IDailyRewardInfo = {
+    awarded: false,
+    credits: 0,
+    message: "Daily bonus already claimed for today.",
+  };
+
+  // যদি আজ না নিয়ে থাকে: অ্যাটমিক ট্রানজ্যাকশনে ২ ক্রেডিট ওয়ালেটে যোগ হবে
+  if (isEligibleForDailyReward) {
+    try {
+      const walletId = wallet.id;
+      const initialBalance = wallet.balance;
+
+      const updatedWallet = await prisma.$transaction(async (tx) => {
+        const newBalance = initialBalance + DAILY_FREE_CREDITS;
+
+        const updated = await tx.creditWallet.update({
+          where: { id: walletId },
+          data: {
+            balance: newBalance,
+            lastDailyClaimAt: now,
+          },
+        });
+
+        // লেজারে বোনাস ট্রানজ্যাকশন রেকর্ড
+        await tx.creditTransaction.create({
+          data: {
+            walletId,
+            type: CreditTransactionType.BONUS,
+            amount: DAILY_FREE_CREDITS,
+            balanceAfter: newBalance,
+            referenceId: "DAILY_VISIT_REWARD",
+            idempotencyKey: `idem_daily_${studentId}_${todayDateStr}`,
+          },
+        });
+
+        return updated;
+      });
+
+      wallet = updatedWallet;
+      dailyReward = {
+        awarded: true,
+        credits: DAILY_FREE_CREDITS,
+        title: "Daily Login Bonus!",
+        message: `Welcome back! You received ${DAILY_FREE_CREDITS} free credits today.`,
+      };
+    } catch {
+      // কনকারেন্ট মাল্টি-ট্যাব রিকোয়েস্টে ডুপ্লিকেট ক্লেইম হলে সেফলি ইগনোর করা
+      dailyReward = {
+        awarded: false,
+        credits: 0,
+        message: "Daily bonus already claimed for today.",
+      };
+    }
+  }
+
+  return {
+    id: wallet.id,
+    balance: wallet.balance,
+    reservedBalance: wallet.reservedBalance,
+    totalBalance: wallet.balance + wallet.reservedBalance,
+    lastDailyClaimAt: wallet.lastDailyClaimAt,
+    dailyReward,
+  };
+};
+
+/**
+ * ক্রেডিট ট্রানজ্যাকশন লেজার হিস্ট্রি (ফিল্টার ও পেজিনেশন সহ)
+ */
+const getMyTransactions = async (
+  studentId: string,
+  query: ICreditTransactionFilterQuery
+) => {
+  const wallet = await prisma.creditWallet.findUnique({
+    where: { studentId },
+    select: { id: true },
+  });
+
+  if (!wallet) {
+    return {
+      meta: { page: 1, limit: 10, total: 0, totalPage: 0 },
+      data: [],
+    };
+  }
+
+  const where: Prisma.CreditTransactionWhereInput = {
+    walletId: wallet.id,
+  };
+
+  if (query.type && query.type !== "ALL") {
+    where.type = query.type as CreditTransactionType;
+  }
+
+  const page = Math.max(Number(query.page) || 1, 1);
+  const limit = Math.min(Math.max(Number(query.limit) || 10, 1), 100);
+  const skip = (page - 1) * limit;
+
+  const [transactions, total] = await Promise.all([
+    prisma.creditTransaction.findMany({
+      where,
+      skip,
+      take: limit,
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.creditTransaction.count({ where }),
+  ]);
+
+  return {
+    meta: {
+      page,
+      limit,
+      total,
+      totalPage: Math.ceil(total / limit),
+    },
+    data: transactions.map((t) => ({
+      id: t.id,
+      type: t.type,
+      amount: t.amount,
+      balanceAfter: t.balanceAfter,
+      referenceId: t.referenceId,
+      status: "COMPLETED",
+      createdAt: t.createdAt,
+    })),
+  };
+};
+
+/**
+ * ক্রেডিট প্যাকেজ কেনার জন্য স্ট্রাইপ PaymentIntent তৈরি
+ */
+const createCreditPaymentIntent = async (
+  studentId: string,
+  packageId: string
+) => {
+  const creditPackage = await prisma.creditPackage.findUnique({
+    where: { id: packageId, isActive: true },
+  });
+
+  if (!creditPackage) {
+    throw new AppError(
+      httpStatus.NOT_FOUND,
+      "Backend Error: Credit package not found or inactive"
+    );
+  }
+
+  const priceInCents = Math.round(Number(creditPackage.price) * 100);
+
+  const paymentIntent = await stripe.paymentIntents.create({
+    amount: priceInCents,
+    currency: "usd",
+    metadata: {
+      studentId,
+      packageId,
+      credits: String(creditPackage.credits),
+      type: "CREDIT_PURCHASE",
+    },
+  });
+
+  const purchase = await prisma.creditPurchase.create({
+    data: {
+      studentId,
+      packageId,
+      credits: creditPackage.credits,
+      amount: creditPackage.price,
+      currency: "USD",
+      paymentProvider: "STRIPE",
+      paymentReference: paymentIntent.id,
+      status: CreditPurchaseStatus.PENDING,
+    },
+  });
+
+  return {
+    clientSecret: paymentIntent.client_secret,
+    purchaseId: purchase.id,
+    credits: creditPackage.credits,
+    amount: creditPackage.price,
+  };
+};
+
+/**
+ * পেমেন্ট সফল হলে ক্রেডিট ওয়ালেটে যুক্ত করা
+ */
+const confirmCreditPurchase = async (
+  studentId: string,
+  paymentIntentId: string
+) => {
+  const intent = await stripe.paymentIntents.retrieve(paymentIntentId);
+
+  if (intent.status !== "succeeded") {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      "Backend Error: Payment has not succeeded yet"
+    );
+  }
+
+  return await prisma.$transaction(async (tx) => {
+    const purchase = await tx.creditPurchase.findFirst({
+      where: { paymentReference: paymentIntentId, studentId },
+    });
+
+    if (!purchase) {
+      throw new AppError(
+        httpStatus.NOT_FOUND,
+        "Backend Error: Purchase record not found"
+      );
+    }
+
+    if (purchase.status === CreditPurchaseStatus.PAID) {
+      return { message: "Already credited to wallet" };
+    }
+
+    let wallet = await tx.creditWallet.findUnique({
+      where: { studentId },
+    });
+
+    if (!wallet) {
+      wallet = await tx.creditWallet.create({
+        data: { studentId, balance: 0, reservedBalance: 0 },
+      });
+    }
+
+    const newBalance = wallet.balance + purchase.credits;
+
+    // ১. ওয়ালেট আপডেট
+    await tx.creditWallet.update({
+      where: { id: wallet.id },
+      data: { balance: newBalance },
+    });
+
+    // ২. ট্রানজ্যাকশন লেজার তৈরি
+    const transaction = await tx.creditTransaction.create({
+      data: {
+        walletId: wallet.id,
+        type: CreditTransactionType.PURCHASE,
+        amount: purchase.credits,
+        balanceAfter: newBalance,
+        referenceId: purchase.id,
+        idempotencyKey: `idem_pur_${paymentIntentId}`,
+      },
+    });
+
+    // ৩. পারচেজ রেকর্ড কমপ্লিট করা
+    await tx.creditPurchase.update({
+      where: { id: purchase.id },
+      data: {
+        status: CreditPurchaseStatus.PAID,
+        paidAt: new Date(),
+        transactionId: transaction.id,
+      },
+    });
+
+    return {
+      success: true,
+      credited: purchase.credits,
+      newBalance,
+    };
+  });
+};
+
+/**
+ * ক্রেডিট কর্তন (AI এক্সাম ইত্যাদি ব্যবহারের সময়)
+ */
+const spendCredits = async (
+  studentId: string,
+  amount: number,
+  referenceId: string
+) => {
+  return await prisma.$transaction(async (tx) => {
+    let wallet = await tx.creditWallet.findUnique({
+      where: { studentId },
+    });
+
+    if (!wallet || wallet.balance < amount) {
+      throw new AppError(
+        httpStatus.PAYMENT_REQUIRED,
+        `Backend Error: Insufficient credits. You need ${amount} credits to take this AI exam.`
+      );
+    }
+
+    const newBalance = wallet.balance - amount;
+
+    await tx.creditWallet.update({
+      where: { id: wallet.id },
+      data: { balance: newBalance },
+    });
+
+    await tx.creditTransaction.create({
+      data: {
+        walletId: wallet.id,
+        type: CreditTransactionType.USAGE,
+        amount: -amount,
+        balanceAfter: newBalance,
+        referenceId,
+        idempotencyKey: `idem_use_${referenceId}_${Date.now()}`,
+      },
+    });
+
+    return { newBalance };
+  });
+};
+
+/**
+ * ক্রেডিট অটো-রিফান্ড (AI এক্সাম তৈরি বা সিস্টেমে ফেইল হলে)
+ */
+const refundCredits = async (
+  studentId: string,
+  amount: number,
+  referenceId: string
+) => {
+  return await prisma.$transaction(async (tx) => {
+    let wallet = await tx.creditWallet.findUnique({
+      where: { studentId },
+    });
+
+    if (!wallet) {
+      wallet = await tx.creditWallet.create({
+        data: { studentId, balance: 0, reservedBalance: 0 },
+      });
+    }
+
+    const newBalance = wallet.balance + amount;
+
+    await tx.creditWallet.update({
+      where: { id: wallet.id },
+      data: { balance: newBalance },
+    });
+
+    await tx.creditTransaction.create({
+      data: {
+        walletId: wallet.id,
+        type: CreditTransactionType.REFUND,
+        amount: amount,
+        balanceAfter: newBalance,
+        referenceId,
+        idempotencyKey: `idem_ref_${referenceId}_${Date.now()}`,
+      },
+    });
+
+    return { newBalance };
+  });
+};
+
+export const CreditService = {
+  createCreditPackage,
+  getAllCreditPackages,
+  getAllCreditPackagesAdmin,
+  togglePackageStatus,
+  updateCreditPackage,
+  deleteCreditPackage,
+  getAllCreditPurchasesAdmin,
+  getMyCreditPurchases,
+  getMyWallet,
+  getMyTransactions,
+  createCreditPaymentIntent,
+  confirmCreditPurchase,
+  spendCredits,
+  refundCredits,
+};

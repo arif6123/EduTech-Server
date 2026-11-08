@@ -5,7 +5,7 @@ import bcryptjs from "bcryptjs"
 import { envVars } from "../../config/env";
 import { JwtPayload } from "jsonwebtoken";
 import { prisma } from "../../config/prisma";
-import { Prisma } from "@prisma/client";
+import { CreditTransactionType, Prisma } from "@prisma/client";
 
 
 
@@ -40,9 +40,38 @@ const createUser = async(payload : Partial<IUser>) => {
     const user = await prisma.user.create({
       data,
       include: { auths: true },
-    })
+    });
 
-    return user
+    // নতুন ইউজারের জন্য অটোমেটিক ওয়ালেট ও ২ ক্রেডিট ওয়েলকাম বোনাস
+    if (user.role === Role.USER) {
+      try {
+        await prisma.$transaction(async (tx) => {
+          const wallet = await tx.creditWallet.create({
+            data: {
+              studentId: user.id,
+              balance: 2,
+              reservedBalance: 0,
+              lastDailyClaimAt: new Date(),
+            },
+          });
+
+          await tx.creditTransaction.create({
+            data: {
+              walletId: wallet.id,
+              type: CreditTransactionType.BONUS,
+              amount: 2,
+              balanceAfter: 2,
+              referenceId: "WELCOME_SIGNUP_BONUS",
+              idempotencyKey: `idem_welcome_${user.id}`,
+            },
+          });
+        });
+      } catch (err) {
+        console.error("Failed to initialize welcome wallet credits:", err);
+      }
+    }
+
+    return user;
 }
 
 const getMyProfile = async (userId: string) => {
