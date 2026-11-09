@@ -13,11 +13,14 @@ interface EnvConfig {
     ADMIN_PASSWORD: string,
     PHONE : string,
     STRIPE_SECRET_KEY :string,
-    STRIPE_WEBHOOK_SECRET: string
+    STRIPE_WEBHOOK_SECRET: string,
+    CLOUDINARY_CLOUD_NAME: string,
+    CLOUDINARY_API_KEY: string,
+    CLOUDINARY_API_SECRET: string,
 }
 
 const loadEnvVariables = (): EnvConfig => {
-    const requiredEnvVariables: string[] = ["PORT", "DATABASE_URL", "NODE_ENV","BCRYPT_SALT_ROUND", "JWT_ACCESS_EXPIRES", "JWT_ACCESS_SECRET", "ADMIN_EMAIL", "ADMIN_PASSWORD", "PHONE", "STRIPE_SECRET_KEY"];
+    const requiredEnvVariables: string[] = ["PORT", "DATABASE_URL", "NODE_ENV","BCRYPT_SALT_ROUND", "JWT_ACCESS_EXPIRES", "JWT_ACCESS_SECRET", "ADMIN_EMAIL", "ADMIN_PASSWORD", "PHONE", "STRIPE_SECRET_KEY", "CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"];
 
     requiredEnvVariables.forEach(key => {
         if (!process.env[key]) {
@@ -38,7 +41,10 @@ const loadEnvVariables = (): EnvConfig => {
         PHONE: process.env.PHONE as string,
         STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY as string,
         // Webhook signing secret provided by Stripe CLI or Dashboard
-        STRIPE_WEBHOOK_SECRET: (process.env.STRIPE_WEBHOOK_SECRET as string) || ""
+        STRIPE_WEBHOOK_SECRET: (process.env.STRIPE_WEBHOOK_SECRET as string) || "",
+        CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME as string,
+        CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY as string,
+        CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET as string,
     }
 }
 
