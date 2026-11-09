@@ -16,4 +16,29 @@ router.get(
   LessonController.getLessonsBySection
 );
 
+router.get(
+  "/:id/transcript",
+  LessonController.getLessonTranscript
+);
+
+router.post(
+  "/:id/chat",
+  LessonController.chatWithLessonAI
+);
+
+router.patch(
+  "/:id/transcript",
+  LessonController.updateLessonTranscript
+);
+
+router.patch(
+  "/:id",
+  LessonController.updateLesson
+);
+
+router.delete(
+  "/:id",
+  LessonController.deleteLesson
+);
+
 export const LessonRoutes = router;

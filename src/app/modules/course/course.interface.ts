@@ -97,3 +97,52 @@ export interface ICoursePaginationResult {
   };
   data: ICourse[];
 }
+
+export interface ILearnLessonItem {
+  id: string;
+  title: string;
+  duration: string;
+  order: number;
+  isCompleted: boolean;
+  isPreview: boolean;
+}
+
+export interface ILearnSectionItem {
+  id: string;
+  title: string;
+  moduleNo: number;
+  order: number;
+  totalDuration: string;
+  totalLessons: number;
+  completedLessons: number;
+  isCompleted: boolean;
+  lessons: ILearnLessonItem[];
+}
+
+export interface ICurrentLessonDetails {
+  id: string;
+  sectionId: string;
+  sectionTitle: string;
+  title: string;
+  videoUrl: string;
+  duration: string;
+  durationSeconds: number;
+  isCompleted: boolean;
+  lastWatchedTime: number;
+  previousLessonId: string | null;
+  nextLessonId: string | null;
+}
+
+export interface ICourseLearnResponse {
+  course: {
+    id: string;
+    title: string;
+    runningModuleNo: number;
+    totalModules: number;
+    completedLessons: number;
+    totalLessons: number;
+    progressPercentage: number;
+  };
+  currentLesson: ICurrentLessonDetails | null;
+  sections: ILearnSectionItem[];
+}
