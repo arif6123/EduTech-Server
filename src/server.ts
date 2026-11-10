@@ -10,7 +10,7 @@ const startServer = async () => {
     await prisma.$connect();
     console.log("Connected to DB!!");
 
-    server = app.listen(5000, () => {
+    server = app.listen(Number(envVars.PORT), "0.0.0.0", () => {
       console.log(`Server is listening to port ${envVars.PORT}`);
     });
 

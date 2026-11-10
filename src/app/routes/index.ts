@@ -14,10 +14,19 @@ import { ReviewRoutes } from "../modules/review/review.route";
 import { BlogRoutes } from "../modules/blog/blog.route";
 import { OrderRoutes } from "../modules/order/order.route";
 import { AddressRoutes } from "../modules/address/address.route";
+import { CreditRoutes } from "../modules/credit/credit.route";
+import { AiMcqRoutes } from "../modules/aiMcq/aiMcq.route";
+import { ExamAttemptRoutes } from "../modules/examAttempt/examAttempt.route";
+import { ScheduledExamRoutes } from "../modules/scheduledExam/scheduledExam.route";
+import { UploadRoutes } from "../modules/upload/upload.route";
 
 export const router = Router();
 
 const moduleRoutes = [
+  {
+    path: "/upload",
+    router: UploadRoutes,
+  },
   {
     path: "/user",
     router: UserRoutes,
@@ -77,6 +86,22 @@ const moduleRoutes = [
   {
     path: "/address",
     router: AddressRoutes,
+  },
+  {
+    path: "/credit",
+    router: CreditRoutes,
+  },
+  {
+    path: "/ai-mcq",
+    router: AiMcqRoutes,
+  },
+  {
+    path: "/exam-attempts",
+    router: ExamAttemptRoutes,
+  },
+  {
+    path: "/scheduled-exams",
+    router: ScheduledExamRoutes,
   },
 ];
 
