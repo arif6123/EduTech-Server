@@ -5,6 +5,7 @@ interface TMeta {
     limit?: number;
     total: number;
     totalPage?: number;
+    counts?: Record<string, number>;
 }
 
 
