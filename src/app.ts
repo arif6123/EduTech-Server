@@ -27,6 +27,7 @@ app.use(
   cors({
     origin: [
       "https://edu-mart-client.vercel.app",
+      "https://edu-tech-client-seven.vercel.app",
       "http://localhost:3000",
       "http://localhost:5173",
     ],
