@@ -1,0 +1,49 @@
+enum CurriculumSourceType {
+  OFFICIAL_NCTB
+  SYNTHETIC_PROTOTYPE
+}
+
+// Stores one curriculum chapter and the source document used for retrieval.
+model CurriculumChapter {
+  id                String               @id @default(uuid())
+  classLevel        Int                  @map("class_level")
+  subject           String               @db.VarChar(100)
+  subjectBn         String?              @map("subject_bn") @db.VarChar(100)
+  chapterCode       String               @unique @map("chapter_code") @db.VarChar(100)
+  chapterTitle      String               @map("chapter_title") @db.VarChar(200)
+  chapterTitleBn    String?              @map("chapter_title_bn") @db.VarChar(200)
+  chapterAliases    String[]             @default([]) @map("chapter_aliases")
+  curriculumYear    Int                  @map("curriculum_year")
+  sourceType        CurriculumSourceType @map("source_type")
+  sourceDocument    String               @map("source_document") @db.VarChar(255)
+  sourceFileName    String               @map("source_file_name") @db.VarChar(255)
+  language          String               @default("bn") @db.VarChar(10)
+  isPublished       Boolean              @default(false) @map("is_published")
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+
+  chunks KnowledgeChunk[]
+
+  @@index([classLevel, subject, curriculumYear])
+  @@index([classLevel, subject, isPublished])
+  @@map("curriculum_chapters")
+}
+
+// Stores small page-aware passages that can be embedded and retrieved for RAG.
+model KnowledgeChunk {
+  id         String   @id @default(uuid())
+  chapterId  String   @map("chapter_id")
+  pageNumber Int      @map("page_number")
+  chunkIndex Int      @map("chunk_index")
+  heading    String?  @db.VarChar(300)
+  content    String   @db.Text
+  embedding  Unsupported("vector(768)")?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  chapter CurriculumChapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  @@unique([chapterId, pageNumber, chunkIndex])
+  @@index([chapterId, pageNumber])
+  @@map("knowledge_chunks")
+}

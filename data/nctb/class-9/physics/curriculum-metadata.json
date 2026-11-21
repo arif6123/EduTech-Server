@@ -1,0 +1,40 @@
+{
+  "classLevel": 9,
+  "subject": "Physics",
+  "subjectBn": "পদার্থবিজ্ঞান",
+  "curriculum": "Bangladesh Class 9 Physics prototype",
+  "curriculumYear": 2026,
+  "sourceType": "synthetic_prototype",
+  "language": "bn",
+  "embeddingDimensions": 768,
+  "chapters": [
+    {
+      "chapterCode": "PHY09_MOTION",
+      "chapterTitle": "Motion",
+      "chapterTitleBn": "গতি",
+      "chapterAliases": [
+        "Motion",
+        "গতি",
+        "Kinematics",
+        "গতিবিদ্যা"
+      ],
+      "sourceDocument": "Class 9 Physics Motion Prototype",
+      "fileName": "class-9-physics-motion.pdf",
+      "pageCount": 10
+    },
+    {
+      "chapterCode": "PHY09_REFLECTION_OF_LIGHT",
+      "chapterTitle": "Reflection of Light",
+      "chapterTitleBn": "আলোর প্রতিফলন",
+      "chapterAliases": [
+        "Reflection of Light",
+        "Light Reflection",
+        "আলোর প্রতিফলন",
+        "প্রতিফলন"
+      ],
+      "sourceDocument": "Class 9 Physics Reflection of Light Prototype",
+      "fileName": "class-9-physics-reflection-of-light.pdf",
+      "pageCount": 10
+    }
+  ]
+}
