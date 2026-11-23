@@ -5,6 +5,8 @@ import { AiMcqController } from "./aiMcq.controller";
 
 const router = Router();
 
+router.get("/providers", AiMcqController.getProviderCatalog);
+
 router.post(
   "/generate",
   checkAuth(Role.USER, Role.ADMIN),

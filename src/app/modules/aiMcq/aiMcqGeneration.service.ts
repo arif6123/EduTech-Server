@@ -28,6 +28,10 @@ interface IGenerationMetrics {
   candidateCount?: number;
   newCount?: number;
   reusedCount?: number;
+  actualModel?: string;
+  fallbackUsed?: boolean;
+  providerAttemptCount?: number;
+  actualProvider?: string;
 }
 
 const createGenerationRequest = async (
@@ -44,6 +48,9 @@ const createGenerationRequest = async (
       chapterCode: payload.chapterCode,
       topic: payload.topic,
       requestedCount,
+      requestedModelMode: payload.modelMode,
+      requestedProvider: payload.provider,
+      requestedModel: payload.model ?? null,
       status: AiMcqGenerationStatus.PENDING,
     },
   });
@@ -103,6 +110,18 @@ const recordGenerationMetrics = async (
         : {}),
       ...(metrics.reusedCount !== undefined
         ? { reusedQuestionCount: metrics.reusedCount }
+        : {}),
+      ...(metrics.actualModel !== undefined
+        ? { actualModel: metrics.actualModel }
+        : {}),
+      ...(metrics.fallbackUsed !== undefined
+        ? { fallbackUsed: metrics.fallbackUsed }
+        : {}),
+      ...(metrics.providerAttemptCount !== undefined
+        ? { providerAttemptCount: metrics.providerAttemptCount }
+        : {}),
+      ...(metrics.actualProvider !== undefined
+        ? { actualProvider: metrics.actualProvider }
         : {}),
     },
   });

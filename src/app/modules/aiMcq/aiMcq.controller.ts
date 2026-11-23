@@ -5,6 +5,17 @@ import { sendResponse } from "../../utils/sendResponse";
 import AppError from "../../errorHelpers/AppError";
 import { AiMcqService } from "./aiMcq.service";
 import { AiMcqValidation } from "./aiMcq.validation";
+import { getAvailableProviderCatalog } from "./aiMcq.provider";
+
+/** Return the safe provider/model catalog configured for this server. */
+const getProviderCatalog = catchAsync(async (_req: Request, res: Response) => {
+  sendResponse(res, {
+    statusCode: httpStatus.OK,
+    success: true,
+    message: "AI provider catalog retrieved successfully",
+    data: getAvailableProviderCatalog(),
+  });
+});
 
 const generateMCQ = catchAsync(async (req: Request, res: Response) => {
   const userId: unknown = req.user?.userId;
@@ -62,6 +73,7 @@ const getMCQCurriculumSources = catchAsync(
 );
 
 export const AiMcqController = {
+  getProviderCatalog,
   generateMCQ,
   getMCQCurriculumSources,
 };

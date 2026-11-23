@@ -11,7 +11,16 @@ import {
   type IRetrievedKnowledgeChunk,
 } from "../curriculum/curriculumRetrieval.service";
 import { matchesChapterIdentity } from "../curriculum/curriculum.utils";
-import { IGenerateMCQ, IMCQQuestion, IMCQResponse } from "./aiMcq.interface";
+import {
+  IGenerateMCQ,
+  IMCQQuestion,
+  IMCQResponse,
+} from "./aiMcq.interface";
+import {
+  getProviderCandidates,
+  type ConfiguredAiProviderId,
+  type IAiProviderCandidate,
+} from "./aiMcq.provider";
 import { AiMcqValidation } from "./aiMcq.validation";
 import {
   AI_MCQ_FAILURE_CODE,
@@ -22,6 +31,27 @@ import {
 const MINIMUM_TOPIC_SIMILARITY = 0.62;
 const MINIMUM_CONTEXT_SIMILARITY = 0.58;
 const CURRICULUM_CHUNK_LIMIT = 5;
+const MAX_PROVIDER_ATTEMPTS_PER_MODEL = 2;
+const PROVIDER_RETRY_DELAY_MS = 750;
+
+interface IGeneratedQuestionsResult {
+  questions: IMCQQuestion[];
+  actualProvider: ConfiguredAiProviderId;
+  actualModel: string;
+  fallbackUsed: boolean;
+  providerAttemptCount: number;
+}
+
+interface IProviderErrorDetails {
+  name?: string | undefined;
+  message: string;
+  status?: number | undefined;
+  code?: string | number | undefined;
+}
+
+/** Pause briefly before retrying a temporarily unavailable provider model. */
+const wait = (durationMs: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, durationMs));
 
 /**
  * Convert retrieved passages into separated, traceable curriculum sources for Gemini.
@@ -104,7 +134,7 @@ const parseJsonResponse = (responseText: string): unknown => {
   }
 };
 
-const getProviderErrorDetails = (error: unknown) => {
+const getProviderErrorDetails = (error: unknown): IProviderErrorDetails => {
   if (error instanceof Error) {
     const providerError = error as Error & {
       status?: number;
@@ -122,6 +152,125 @@ const getProviderErrorDetails = (error: unknown) => {
   return { message: String(error) };
 };
 
+/** Restrict retries and fallback to transient provider or network failures. */
+const isRetryableProviderError = (error: unknown): boolean => {
+  const details = getProviderErrorDetails(error);
+  const normalizedCode = String(details.code || "").toUpperCase();
+  const normalizedName = String(details.name || "").toUpperCase();
+
+  return (
+    details.status === 429 ||
+    details.status === 500 ||
+    details.status === 502 ||
+    details.status === 503 ||
+    details.status === 504 ||
+    normalizedCode === "ETIMEDOUT" ||
+    normalizedCode === "ECONNRESET" ||
+    normalizedName === "ABORTERROR" ||
+    normalizedName === "TIMEOUTERROR"
+  );
+};
+
+class ProviderRequestError extends Error {
+  status?: number | undefined;
+  code?: string | number | undefined;
+
+  constructor(message: string, status?: number, code?: string | number) {
+    super(message);
+    this.name = "ProviderRequestError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const OPENAI_COMPATIBLE_ENDPOINTS: Record<
+  Exclude<ConfiguredAiProviderId, "GEMINI">,
+  string
+> = {
+  GROQ: "https://api.groq.com/openai/v1/chat/completions",
+  OPENROUTER: "https://openrouter.ai/api/v1/chat/completions",
+};
+
+/** Generate structured text with Gemini's native JSON-schema support. */
+const generateWithGemini = async (
+  candidate: IAiProviderCandidate,
+  prompt: string,
+  generateCount: number
+): Promise<string | undefined> => {
+  const ai = new GoogleGenAI({ apiKey: candidate.apiKey });
+  const response = await ai.models.generateContent({
+    model: candidate.model,
+    contents: prompt,
+    config: {
+      responseMimeType: "application/json",
+      responseJsonSchema: createResponseJsonSchema(generateCount),
+      maxOutputTokens: 8192,
+      temperature: 0.4,
+    },
+  });
+
+  return response.text;
+};
+
+/** Generate JSON through an OpenAI-compatible provider endpoint. */
+const generateWithCompatibleProvider = async (
+  candidate: IAiProviderCandidate,
+  prompt: string
+): Promise<string | undefined> => {
+  if (candidate.provider === "GEMINI") return undefined;
+
+  const response = await fetch(OPENAI_COMPATIBLE_ENDPOINTS[candidate.provider], {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${candidate.apiKey}`,
+      "Content-Type": "application/json",
+      ...(candidate.provider === "OPENROUTER"
+        ? { "X-Title": "EduTech AI MCQ Generator" }
+        : {}),
+    },
+    body: JSON.stringify({
+      model: candidate.model,
+      messages: [
+        {
+          role: "system",
+          content:
+            "Return only a valid JSON object matching the structure requested by the user.",
+        },
+        { role: "user", content: prompt },
+      ],
+      response_format: { type: "json_object" },
+      max_tokens: 8192,
+      temperature: 0.4,
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+
+  if (!response.ok) {
+    const responseBody = await response.text();
+    throw new ProviderRequestError(
+      responseBody.slice(0, 500) || `Provider returned HTTP ${response.status}`,
+      response.status
+    );
+  }
+
+  const data = (await response.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+
+  return data.choices?.[0]?.message?.content;
+};
+
+/** Route one attempt through the selected provider adapter. */
+const generateProviderResponse = (
+  candidate: IAiProviderCandidate,
+  prompt: string,
+  generateCount: number
+): Promise<string | undefined> => {
+  return candidate.provider === "GEMINI"
+    ? generateWithGemini(candidate, prompt, generateCount)
+    : generateWithCompatibleProvider(candidate, prompt);
+};
+
 /**
  * Gemini থেকে ওভার-ফেচিং বাফারসহ প্রশ্ন জেনারেট করা
  */
@@ -129,17 +278,8 @@ const generateQuestions = async (
   payload: IGenerateMCQ,
   generateCount: number,
   curriculumContext: string
-): Promise<IMCQQuestion[]> => {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new AppError(
-      httpStatus.INTERNAL_SERVER_ERROR,
-      "Backend Error: GEMINI_API_KEY is not configured"
-    );
-  }
-
+): Promise<IGeneratedQuestionsResult> => {
   const { classLevel, subject, chapterCode, topic } = payload;
-  const ai = new GoogleGenAI({ apiKey });
   const prompt = `You are an MCQ author for Bangladeshi students.
 
 Generate exactly ${generateCount} distinct questions for Bangladesh NCTB Class ${classLevel}.
@@ -164,32 +304,79 @@ Rules:
 Expected structure:
 {"questions":[{"question":"Question text","options":{"A":"First option","B":"Second option","C":"Third option","D":"Fourth option"},"correctAnswer":"A","explanation":"Explanation text"}]}`;
 
-  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   let responseText: string | undefined;
-  try {
-    const response = await ai.models.generateContent({
-      model,
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        responseJsonSchema: createResponseJsonSchema(generateCount),
-        maxOutputTokens: 8192,
-        temperature: 0.4,
-      },
-    });
-    responseText = response.text;
-  } catch (error) {
-    console.error("Gemini MCQ generation failed", {
-      model,
-      ...getProviderErrorDetails(error),
-    });
+  let actualProvider: ConfiguredAiProviderId | undefined;
+  let actualModel = "";
+  let successfulCandidateIndex = -1;
+  let providerAttemptCount = 0;
+  const providerCandidates = getProviderCandidates(
+    payload.provider,
+    payload.model
+  );
+
+  if (providerCandidates.length === 0) {
     throw new AppError(
-      httpStatus.BAD_GATEWAY,
-      "Backend Error: Failed to generate MCQs from AI provider. Please retry."
+      payload.model ? httpStatus.BAD_REQUEST : httpStatus.SERVICE_UNAVAILABLE,
+      payload.model
+        ? "Backend Error: The selected AI provider or model is not available."
+        : "Backend Error: No AI provider is configured on the server."
     );
   }
 
-  if (!responseText) {
+  providerLoop: for (
+    let candidateIndex = 0;
+    candidateIndex < providerCandidates.length;
+    candidateIndex++
+  ) {
+    const candidate = providerCandidates[candidateIndex];
+    if (!candidate) continue;
+
+    for (
+      let attempt = 1;
+      attempt <= MAX_PROVIDER_ATTEMPTS_PER_MODEL;
+      attempt++
+    ) {
+      providerAttemptCount += 1;
+
+      try {
+        responseText = await generateProviderResponse(
+          candidate,
+          prompt,
+          generateCount
+        );
+        actualProvider = candidate.provider;
+        actualModel = candidate.model;
+        successfulCandidateIndex = candidateIndex;
+        break providerLoop;
+      } catch (error) {
+        const retryable = isRetryableProviderError(error);
+        const hasAttemptRemaining = attempt < MAX_PROVIDER_ATTEMPTS_PER_MODEL;
+        const hasFallbackModel =
+          candidateIndex < providerCandidates.length - 1;
+
+        console.error("AI provider generation attempt failed", {
+          provider: candidate.provider,
+          model: candidate.model,
+          attempt,
+          retryable,
+          ...getProviderErrorDetails(error),
+        });
+
+        if (!retryable || (!hasAttemptRemaining && !hasFallbackModel)) {
+          throw new AppError(
+            httpStatus.BAD_GATEWAY,
+            "Backend Error: Failed to generate MCQs from AI provider. Please retry."
+          );
+        }
+
+        if (hasAttemptRemaining) {
+          await wait(PROVIDER_RETRY_DELAY_MS * attempt);
+        }
+      }
+    }
+  }
+
+  if (!responseText || !actualProvider || !actualModel) {
     throw new AppError(
       httpStatus.BAD_GATEWAY,
       "Backend Error: Received empty response from AI provider"
@@ -206,7 +393,13 @@ Expected structure:
     );
   }
 
-  return result.data.questions;
+  return {
+    questions: result.data.questions,
+    actualProvider,
+    actualModel,
+    fallbackUsed: successfulCandidateIndex > 0,
+    providerAttemptCount,
+  };
 };
 
 /**
@@ -335,16 +528,21 @@ const generateMCQ = async (
     // ৩. AI থেকে বাফারসহ প্রশ্ন সংগ্রহ
     failureCode = AI_MCQ_FAILURE_CODE.AI_PROVIDER_ERROR;
     const generationStartedAt = Date.now();
-    const candidateQuestions = await generateQuestions(
+    const generatedResult = await generateQuestions(
       payload,
       bufferCount,
       curriculumContext
     );
+    const candidateQuestions = generatedResult.questions;
     await AiMcqGenerationService.recordGenerationMetrics(
       generationRequest.id,
       {
         durationMs: Date.now() - generationStartedAt,
         candidateCount: candidateQuestions.length,
+        actualProvider: generatedResult.actualProvider,
+        actualModel: generatedResult.actualModel,
+        fallbackUsed: generatedResult.fallbackUsed,
+        providerAttemptCount: generatedResult.providerAttemptCount,
       }
     );
 
@@ -572,6 +770,13 @@ const generateMCQ = async (
         title: examSet.title,
         type: McqType.AI_GENERATED,
         creditsSpent: examSet.creditsSpent,
+        requestedModelMode: payload.modelMode,
+        requestedProvider: payload.provider,
+        ...(payload.model ? { requestedModel: payload.model } : {}),
+        actualProvider: generatedResult.actualProvider,
+        actualModel: generatedResult.actualModel,
+        fallbackUsed: generatedResult.fallbackUsed,
+        providerAttemptCount: generatedResult.providerAttemptCount,
         questions: responseQuestions,
       };
     });

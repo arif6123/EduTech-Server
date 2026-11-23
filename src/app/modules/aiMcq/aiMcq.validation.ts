@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AI_PROVIDER_IDS } from "./aiMcq.provider";
 
 const generateMcqRequestSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
@@ -7,6 +8,12 @@ const generateMcqRequestSchema = z.object({
   chapterCode: z.string().trim().min(1).max(100),
   topic: z.string().trim().min(1).max(200),
   count: z.number().int().min(1).max(20).optional().default(20),
+  modelMode: z
+    .enum(["AUTO", "FAST", "BALANCED", "ADVANCED"])
+    .optional()
+    .default("AUTO"),
+  provider: z.enum(AI_PROVIDER_IDS).optional().default("AUTO"),
+  model: z.string().trim().min(1).max(120).optional(),
 });
 
 const singleQuestionSchema = z.object({
