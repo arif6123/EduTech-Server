@@ -29,4 +29,39 @@ const generateMCQ = catchAsync(async (req: Request, res: Response) => {
   });
 });
 
-export const AiMcqController = { generateMCQ };
+/**
+ * Expose the stored RAG sources to the set owner or an administrator.
+ */
+const getMCQCurriculumSources = catchAsync(
+  async (req: Request, res: Response) => {
+    const userId: unknown = req.user?.userId;
+    const role: unknown = req.user?.role;
+    const setId: unknown = req.params.setId;
+
+    if (typeof userId !== "string" || typeof role !== "string") {
+      throw new AppError(httpStatus.UNAUTHORIZED, "Authentication is required");
+    }
+
+    if (typeof setId !== "string" || !setId) {
+      throw new AppError(httpStatus.BAD_REQUEST, "MCQ set ID is required");
+    }
+
+    const result = await AiMcqService.getMCQCurriculumSources(
+      setId,
+      userId,
+      role
+    );
+
+    sendResponse(res, {
+      statusCode: httpStatus.OK,
+      success: true,
+      message: "MCQ curriculum sources retrieved successfully",
+      data: result,
+    });
+  }
+);
+
+export const AiMcqController = {
+  generateMCQ,
+  getMCQCurriculumSources,
+};

@@ -4,6 +4,7 @@ const generateMcqRequestSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   classLevel: z.number().int().min(8).max(12),
   subject: z.string().trim().min(1).max(100),
+  chapterCode: z.string().trim().min(1).max(100),
   topic: z.string().trim().min(1).max(200),
   count: z.number().int().min(1).max(20).optional().default(20),
 });

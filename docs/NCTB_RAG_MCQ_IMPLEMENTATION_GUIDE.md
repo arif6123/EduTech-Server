@@ -410,24 +410,64 @@ Do not expand to more classes until chapter leakage is near zero in the evaluati
 
 ## 20. Implementation checklist
 
-- [ ] Select the class, subject, curriculum edition, and two PDFs.
-- [ ] Define chapter codes, display names, and aliases.
-- [ ] Add curriculum chapter and knowledge chunk models.
-- [ ] Add the database migration for vector storage.
-- [ ] Build page-aware PDF extraction.
-- [ ] Clean and manually verify extracted Bangla text.
-- [ ] Implement chunking and idempotent ingestion.
-- [ ] Generate and store chunk embeddings.
-- [ ] Implement metadata-filtered vector retrieval.
-- [ ] Implement topic validation and suggestions.
-- [ ] Add retrieved context to the Gemini prompt.
-- [ ] Store source references with generated questions.
-- [ ] Keep existing duplicate and attempt-history checks.
-- [ ] Update the request validation and API types.
-- [ ] Add frontend class, subject, and chapter selectors.
-- [ ] Run the two-chapter evaluation set.
-- [ ] Tune chunk size, retrieval limit, and similarity thresholds.
-- [ ] Document the accepted curriculum edition and ingestion procedure.
+### Accepted proof-of-concept scope
+
+- Curriculum year: `2026`
+- Source type: `SYNTHETIC_PROTOTYPE`
+- Class: `9`
+- Subject: `Physics`
+- Chapter `PHY09_MOTION`: Motion / গতি
+- Chapter `PHY09_REFLECTION_OF_LIGHT`: Reflection of Light / আলোর প্রতিফলন
+- Embedding model: `gemini-embedding-001`
+- Embedding dimensions: `768`
+- Retrieval limit: `5`
+- Minimum topic similarity: `0.62`
+- Minimum context similarity: `0.58`
+- Exact configured chapter titles and aliases are accepted structurally.
+
+### Operational commands
+
+```bash
+# Extract, clean, and preview page-aware chunks from the source PDFs.
+npm run curriculum:preview
+
+# Generate embeddings and idempotently upsert chapters and chunks.
+npm run curriculum:ingest
+
+# Run the repeatable two-chapter retrieval and traceability evaluation.
+npm run curriculum:evaluate
+
+# Start the complete local Docker application.
+docker compose up -d
+```
+
+Repeated ingestion preserves existing knowledge-chunk IDs so historical MCQ
+source links remain valid. The verified prototype contains 2 chapters and 20
+knowledge chunks, all with 768-dimensional vectors and no duplicate chunk
+positions.
+
+The final evaluation passes 12 of 12 cases, including Bangla and English
+topics, configured aliases, minor spelling variation, cross-chapter rejection,
+invalid metadata rejection, and stored-source chapter isolation.
+
+- [x] Select the class, subject, curriculum edition, and two PDFs.
+- [x] Define chapter codes, display names, and aliases.
+- [x] Add curriculum chapter and knowledge chunk models.
+- [x] Add the database migration for vector storage.
+- [x] Build page-aware PDF extraction.
+- [x] Clean and manually verify extracted Bangla text.
+- [x] Implement chunking and idempotent ingestion.
+- [x] Generate and store chunk embeddings.
+- [x] Implement metadata-filtered vector retrieval.
+- [x] Implement topic validation and suggestions.
+- [x] Add retrieved context to the Gemini prompt.
+- [x] Store source references with generated MCQ sets.
+- [x] Keep existing duplicate and attempt-history checks.
+- [x] Update the request validation and API types.
+- [x] Add frontend class, subject, and chapter selectors.
+- [x] Run the two-chapter evaluation set.
+- [x] Tune chunk size, retrieval limit, and similarity thresholds.
+- [x] Document the accepted curriculum edition and ingestion procedure.
 
 ## 21. Definition of done
 

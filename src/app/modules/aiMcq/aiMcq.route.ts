@@ -11,4 +11,11 @@ router.post(
   AiMcqController.generateMCQ
 );
 
+// Let a set owner or administrator audit the curriculum evidence used by RAG.
+router.get(
+  "/:setId/sources",
+  checkAuth(Role.USER, Role.ADMIN),
+  AiMcqController.getMCQCurriculumSources
+);
+
 export const AiMcqRoutes = router;

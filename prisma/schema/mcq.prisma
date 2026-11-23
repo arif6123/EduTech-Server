@@ -41,12 +41,31 @@ model McqSet {
   questions     SetQuestion[]
   registrations ExamRegistration[]
   attempts      ExamAttempt[]
+  curriculumSources McqSetKnowledgeChunk[]
 
   generationRequest AiMcqGenerationRequest?
 
   @@index([createdBy, createdAt])
   @@index([type, isPublished, startTime])
   @@map("mcq_sets")
+}
+
+// Records the ordered curriculum passages supplied to Gemini for one MCQ set.
+model McqSetKnowledgeChunk {
+  id           String   @id @default(uuid())
+  setId        String   @map("set_id")
+  chunkId      String   @map("chunk_id")
+  contextOrder Int      @map("context_order")
+  similarity   Float
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  set   McqSet         @relation(fields: [setId], references: [id], onDelete: Cascade)
+  chunk KnowledgeChunk @relation(fields: [chunkId], references: [id], onDelete: Restrict)
+
+  @@unique([setId, chunkId])
+  @@unique([setId, contextOrder])
+  @@index([chunkId])
+  @@map("mcq_set_knowledge_chunks")
 }
 
 model QuestionBank {
@@ -142,10 +161,19 @@ model AiMcqGenerationRequest {
   title          String?               @db.VarChar(200)
   classLevel     Int                   @map("class_level")
   subject        String                @db.VarChar(100)
+  chapterCode    String?               @map("chapter_code") @db.VarChar(100)
   topic          String                @db.VarChar(200)
   requestedCount Int                   @default(20) @map("requested_count")
   status         AiMcqGenerationStatus @default(PENDING)
   failureCode    String?               @map("failure_code") @db.VarChar(50)
+  retrievalTopSimilarity Float?        @map("retrieval_top_similarity")
+  retrievedChunkCount    Int?          @map("retrieved_chunk_count")
+  retrievalDurationMs    Int?          @map("retrieval_duration_ms")
+  generationDurationMs   Int?          @map("generation_duration_ms")
+  candidateQuestionCount Int?          @map("candidate_question_count")
+  newQuestionCount       Int?          @map("new_question_count")
+  reusedQuestionCount    Int?          @map("reused_question_count")
+  savedQuestionCount     Int?          @map("saved_question_count")
   createdAt      DateTime              @default(now()) @map("created_at")
   startedAt      DateTime?             @map("started_at")
   completedAt    DateTime?             @map("completed_at")

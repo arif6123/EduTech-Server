@@ -11,6 +11,9 @@
     "prisma:generate": "prisma generate --schema prisma/schema",
     "prisma:validate": "prisma validate --schema prisma/schema",
     "prisma:migrate": "prisma migrate dev --schema prisma/schema",
+    "curriculum:preview": "node scripts/processCurriculumPdfs.js",
+    "curriculum:ingest": "npm run build && node dist/scripts/ingestCurriculum.js",
+    "curriculum:evaluate": "npm run build && node scripts/evaluateCurriculumRetrieval.js",
     "db:seed": "node prisma/seed.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },

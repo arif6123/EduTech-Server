@@ -42,6 +42,7 @@ model KnowledgeChunk {
   updatedAt  DateTime @updatedAt @map("updated_at")
 
   chapter CurriculumChapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  mcqSetSources McqSetKnowledgeChunk[]
 
   @@unique([chapterId, pageNumber, chunkIndex])
   @@index([chapterId, pageNumber])

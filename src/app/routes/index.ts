@@ -19,10 +19,15 @@ import { AiMcqRoutes } from "../modules/aiMcq/aiMcq.route";
 import { ExamAttemptRoutes } from "../modules/examAttempt/examAttempt.route";
 import { ScheduledExamRoutes } from "../modules/scheduledExam/scheduledExam.route";
 import { UploadRoutes } from "../modules/upload/upload.route";
+import { CurriculumRoutes } from "../modules/curriculum/curriculum.route";
 
 export const router = Router();
 
 const moduleRoutes = [
+  {
+    path: "/curriculum",
+    router: CurriculumRoutes,
+  },
   {
     path: "/upload",
     router: UploadRoutes,
