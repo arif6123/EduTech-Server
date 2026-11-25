@@ -125,10 +125,12 @@ Implement these before introducing microservices:
    - Store request ID, user ID, input, state, set ID, failure code and timestamps.
    - Use a client-supplied `Idempotency-Key` or return a server generation ID.
 
-2. **Credit reservation instead of immediate irreversible spending**
-   - Reserve 10 credits when accepting the job.
+2. **Credit reservation instead of immediate irreversible spending** — ✅ Completed and verified
+   - Reserve 10 credits after curriculum validation and before billable provider work.
    - Capture them only when the MCQ set is successfully created.
    - Release the reservation on permanent failure.
+   - A durable `CreditReservation` record and stable generation-request reference make reserve, capture and release idempotent.
+   - MCQ persistence, reservation capture and generation completion now commit in one database transaction.
 
 3. **Concurrency-safe wallet updates**
    - Use an atomic conditional update or row lock.

@@ -468,8 +468,10 @@ const generateMCQ = async (
     );
 
   const EXAM_CREDIT_COST = 10;
-  const referenceId = `AI_MCQ_${Date.now()}`;
-  let creditsWereSpent = false;
+  // The durable generation ID also acts as the credit idempotency reference.
+  const creditReferenceId = generationRequest.id;
+  let creditsReserved = false;
+  let creditsCaptured = false;
   let failureCode: AiMcqFailureCode = AI_MCQ_FAILURE_CODE.UNKNOWN_ERROR;
 
   try {
@@ -521,9 +523,13 @@ const generateMCQ = async (
 
     const curriculumContext = formatCurriculumContext(relevantChunks);
 
-    // Credits are spent only after the requested topic passes curriculum validation.
-    await CreditService.spendCredits(userId, EXAM_CREDIT_COST, referenceId);
-    creditsWereSpent = true;
+    // Hold credits only after the requested topic passes curriculum validation.
+    await CreditService.reserveCredits(
+      userId,
+      EXAM_CREDIT_COST,
+      creditReferenceId
+    );
+    creditsReserved = true;
 
     // ৩. AI থেকে বাফারসহ প্রশ্ন সংগ্রহ
     failureCode = AI_MCQ_FAILURE_CODE.AI_PROVIDER_ERROR;
@@ -666,7 +672,7 @@ const generateMCQ = async (
 
     // ৮. ডাটাবেজে ট্রানজ্যাকশন ও সেট তৈরি (Atomic Persistence)
     failureCode = AI_MCQ_FAILURE_CODE.PERSISTENCE_ERROR;
-    return await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const examSet = await tx.mcqSet.create({
         data: {
           title: payload.title ?? `${payload.subject}: ${payload.topic}`,
@@ -758,6 +764,13 @@ const generateMCQ = async (
         });
       }
 
+      // Charge only when the complete MCQ set can commit successfully.
+      await CreditService.captureReservedCreditsInTransaction(
+        tx,
+        userId,
+        creditReferenceId
+      );
+
       await AiMcqGenerationService.markGenerationCompleted(
         tx,
         generationRequest.id,
@@ -780,16 +793,19 @@ const generateMCQ = async (
         questions: responseQuestions,
       };
     });
+
+    creditsCaptured = true;
+    return result;
   } catch (error) {
-    if (creditsWereSpent) {
+    if (creditsReserved && !creditsCaptured) {
       try {
-        await CreditService.refundCredits(
+        await CreditService.releaseReservedCredits(userId, creditReferenceId);
+      } catch (releaseError) {
+        console.error("Failed to release reserved AI MCQ credits", {
+          generationRequestId: generationRequest.id,
           userId,
-          EXAM_CREDIT_COST,
-          referenceId
-        );
-      } catch (refundError) {
-        console.error("Failed to refund AI MCQ credits", refundError);
+          releaseError,
+        });
       }
     }
 

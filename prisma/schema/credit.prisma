@@ -16,6 +16,13 @@ enum CreditPurchaseStatus {
   REFUNDED
 }
 
+// Tracks the lifecycle of credits held for work that may still fail.
+enum CreditReservationStatus {
+  RESERVED
+  CAPTURED
+  RELEASED
+}
+
 model CreditPackage {
   id        String   @id @default(uuid())
   name      String   @db.VarChar(100)
@@ -39,8 +46,27 @@ model CreditWallet {
 
   student      User                @relation(fields: [studentId], references: [id])
   transactions CreditTransaction[]
+  reservations CreditReservation[]
 
   @@map("credit_wallets")
+}
+
+// A durable, idempotent hold tied to one billable operation.
+model CreditReservation {
+  id          String                  @id @default(uuid())
+  walletId    String                  @map("wallet_id")
+  referenceId String                  @unique @map("reference_id") @db.VarChar(150)
+  amount      Int
+  status      CreditReservationStatus @default(RESERVED)
+  createdAt   DateTime                @default(now()) @map("created_at")
+  capturedAt  DateTime?               @map("captured_at")
+  releasedAt  DateTime?               @map("released_at")
+  updatedAt   DateTime                @updatedAt @map("updated_at")
+
+  wallet CreditWallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+
+  @@index([walletId, status])
+  @@map("credit_reservations")
 }
 
 model CreditTransaction {

@@ -1,5 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { CreditPurchaseStatus, CreditTransactionType, Prisma } from "@prisma/client";
+import {
+  CreditPurchaseStatus,
+  CreditReservationStatus,
+  CreditTransactionType,
+  Prisma,
+} from "@prisma/client";
 import httpStatus from "http-status-codes";
 import { prisma } from "../../config/prisma";
 import { stripe } from "../../config/stripe";
@@ -534,9 +539,360 @@ const confirmCreditPurchase = async (
   });
 };
 
+/** Credit reservation lifecycle for operations that may still fail. */
+// Reject invalid amounts before any wallet or ledger mutation occurs.
+const validateCreditAmount = (amount: number) => {
+  if (!Number.isInteger(amount) || amount <= 0) {
+    throw new AppError(
+      httpStatus.BAD_REQUEST,
+      "Backend Error: Credit amount must be a positive integer"
+    );
+  }
+};
+
+// Ensure an idempotency reference cannot be reused by another student or amount.
+const validateReservationOwner = (
+  reservation: {
+    amount: number;
+    wallet: { studentId: string };
+  },
+  studentId: string,
+  expectedAmount?: number
+) => {
+  if (reservation.wallet.studentId !== studentId) {
+    throw new AppError(
+      httpStatus.FORBIDDEN,
+      "Backend Error: This credit reservation belongs to another student"
+    );
+  }
+
+  if (
+    expectedAmount !== undefined &&
+    reservation.amount !== expectedAmount
+  ) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      "Backend Error: Reservation amount does not match"
+    );
+  }
+};
+
 /**
- * ক্রেডিট কর্তন (AI এক্সাম ইত্যাদি ব্যবহারের সময়)
+ * Move credits from the spendable balance into a durable reservation.
+ * The conditional wallet update prevents concurrent requests from overspending.
  */
+const reserveCredits = async (
+  studentId: string,
+  amount: number,
+  referenceId: string
+) => {
+  validateCreditAmount(amount);
+
+  const existingReservation = await prisma.creditReservation.findUnique({
+    where: { referenceId },
+    include: {
+      wallet: {
+        select: { studentId: true, balance: true, reservedBalance: true },
+      },
+    },
+  });
+
+  // A repeated request returns its existing hold without moving money again.
+  if (existingReservation) {
+    validateReservationOwner(existingReservation, studentId, amount);
+
+    if (existingReservation.status === CreditReservationStatus.RELEASED) {
+      throw new AppError(
+        httpStatus.CONFLICT,
+        "Backend Error: This credit reservation was already released"
+      );
+    }
+
+    return {
+      reservation: existingReservation,
+      balance: existingReservation.wallet.balance,
+      reservedBalance: existingReservation.wallet.reservedBalance,
+      idempotent: true,
+    };
+  }
+
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        const wallet = await tx.creditWallet.findUnique({
+          where: { studentId },
+          select: { id: true },
+        });
+
+        if (!wallet) {
+          throw new AppError(
+            httpStatus.PAYMENT_REQUIRED,
+            `Backend Error: Insufficient credits. You need ${amount} credits.`
+          );
+        }
+
+        // Only a wallet with enough currently spendable credits can be reserved.
+        const walletUpdate = await tx.creditWallet.updateMany({
+          where: { id: wallet.id, balance: { gte: amount } },
+          data: {
+            balance: { decrement: amount },
+            reservedBalance: { increment: amount },
+          },
+        });
+
+        if (walletUpdate.count !== 1) {
+          throw new AppError(
+            httpStatus.PAYMENT_REQUIRED,
+            `Backend Error: Insufficient credits. You need ${amount} credits.`
+          );
+        }
+
+        const updatedWallet = await tx.creditWallet.findUniqueOrThrow({
+          where: { id: wallet.id },
+        });
+
+        const reservation = await tx.creditReservation.create({
+          data: {
+            walletId: wallet.id,
+            referenceId,
+            amount,
+            status: CreditReservationStatus.RESERVED,
+          },
+        });
+
+        // Keep the existing wallet-history API useful for in-progress holds.
+        await tx.creditTransaction.create({
+          data: {
+            walletId: wallet.id,
+            type: CreditTransactionType.RESERVE,
+            amount: -amount,
+            balanceAfter: updatedWallet.balance,
+            referenceId,
+            idempotencyKey: `idem_reserve_${referenceId}`,
+          },
+        });
+
+        return {
+          reservation,
+          balance: updatedWallet.balance,
+          reservedBalance: updatedWallet.reservedBalance,
+          idempotent: false,
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    );
+  } catch (error) {
+    // If identical requests race, the unique reference rolls one transaction back.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      const reservation = await prisma.creditReservation.findUnique({
+        where: { referenceId },
+        include: {
+          wallet: {
+            select: { studentId: true, balance: true, reservedBalance: true },
+          },
+        },
+      });
+
+      if (reservation) {
+        validateReservationOwner(reservation, studentId, amount);
+        return {
+          reservation,
+          balance: reservation.wallet.balance,
+          reservedBalance: reservation.wallet.reservedBalance,
+          idempotent: true,
+        };
+      }
+    }
+
+    throw error;
+  }
+};
+
+/**
+ * Finalize a hold as usage inside the caller's persistence transaction.
+ * This keeps MCQ creation, generation completion and charging atomic.
+ */
+const captureReservedCreditsInTransaction = async (
+  tx: Prisma.TransactionClient,
+  studentId: string,
+  referenceId: string
+) => {
+  const reservation = await tx.creditReservation.findUnique({
+    where: { referenceId },
+    include: { wallet: { select: { studentId: true } } },
+  });
+
+  if (!reservation) {
+    throw new AppError(
+      httpStatus.NOT_FOUND,
+      "Backend Error: Credit reservation was not found"
+    );
+  }
+
+  validateReservationOwner(reservation, studentId);
+
+  // A repeated completion is safe and cannot charge the wallet twice.
+  if (reservation.status === CreditReservationStatus.CAPTURED) {
+    return { reservation, idempotent: true };
+  }
+
+  if (reservation.status === CreditReservationStatus.RELEASED) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      "Backend Error: Released credits cannot be captured"
+    );
+  }
+
+  const stateUpdate = await tx.creditReservation.updateMany({
+    where: { id: reservation.id, status: CreditReservationStatus.RESERVED },
+    data: {
+      status: CreditReservationStatus.CAPTURED,
+      capturedAt: new Date(),
+    },
+  });
+
+  if (stateUpdate.count !== 1) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      "Backend Error: Credit reservation has already been settled"
+    );
+  }
+
+  // Capturing consumes the reserved amount without reducing spendable balance again.
+  const walletUpdate = await tx.creditWallet.updateMany({
+    where: {
+      id: reservation.walletId,
+      reservedBalance: { gte: reservation.amount },
+    },
+    data: { reservedBalance: { decrement: reservation.amount } },
+  });
+
+  if (walletUpdate.count !== 1) {
+    throw new AppError(
+      httpStatus.CONFLICT,
+      "Backend Error: Reserved wallet balance is inconsistent"
+    );
+  }
+
+  const updatedWallet = await tx.creditWallet.findUniqueOrThrow({
+    where: { id: reservation.walletId },
+  });
+
+  await tx.creditTransaction.create({
+    data: {
+      walletId: reservation.walletId,
+      type: CreditTransactionType.USAGE,
+      amount: -reservation.amount,
+      balanceAfter: updatedWallet.balance,
+      referenceId,
+      idempotencyKey: `idem_capture_${referenceId}`,
+    },
+  });
+
+  return {
+    reservationId: reservation.id,
+    captured: reservation.amount,
+    balance: updatedWallet.balance,
+    reservedBalance: updatedWallet.reservedBalance,
+    idempotent: false,
+  };
+};
+
+/** Return a failed operation's hold to the spendable wallet balance. */
+const releaseReservedCredits = async (
+  studentId: string,
+  referenceId: string
+) => {
+  return prisma.$transaction(
+    async (tx) => {
+      const reservation = await tx.creditReservation.findUnique({
+        where: { referenceId },
+        include: { wallet: { select: { studentId: true } } },
+      });
+
+      // Missing or already-released reservations make failure recovery idempotent.
+      if (!reservation) {
+        return { released: 0, idempotent: true };
+      }
+
+      validateReservationOwner(reservation, studentId);
+
+      if (reservation.status === CreditReservationStatus.RELEASED) {
+        return { released: reservation.amount, idempotent: true };
+      }
+
+      // A committed capture must never be converted into a refund by a late handler.
+      if (reservation.status === CreditReservationStatus.CAPTURED) {
+        return {
+          released: 0,
+          captured: reservation.amount,
+          idempotent: true,
+        };
+      }
+
+      const stateUpdate = await tx.creditReservation.updateMany({
+        where: { id: reservation.id, status: CreditReservationStatus.RESERVED },
+        data: {
+          status: CreditReservationStatus.RELEASED,
+          releasedAt: new Date(),
+        },
+      });
+
+      if (stateUpdate.count !== 1) {
+        throw new AppError(
+          httpStatus.CONFLICT,
+          "Backend Error: Credit reservation has already been settled"
+        );
+      }
+
+      const walletUpdate = await tx.creditWallet.updateMany({
+        where: {
+          id: reservation.walletId,
+          reservedBalance: { gte: reservation.amount },
+        },
+        data: {
+          balance: { increment: reservation.amount },
+          reservedBalance: { decrement: reservation.amount },
+        },
+      });
+
+      if (walletUpdate.count !== 1) {
+        throw new AppError(
+          httpStatus.CONFLICT,
+          "Backend Error: Reserved wallet balance is inconsistent"
+        );
+      }
+
+      const updatedWallet = await tx.creditWallet.findUniqueOrThrow({
+        where: { id: reservation.walletId },
+      });
+
+      await tx.creditTransaction.create({
+        data: {
+          walletId: reservation.walletId,
+          type: CreditTransactionType.RELEASE,
+          amount: reservation.amount,
+          balanceAfter: updatedWallet.balance,
+          referenceId,
+          idempotencyKey: `idem_release_${referenceId}`,
+        },
+      });
+
+      return {
+        released: reservation.amount,
+        balance: updatedWallet.balance,
+        reservedBalance: updatedWallet.reservedBalance,
+        idempotent: false,
+      };
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+  );
+};
+
+/** Legacy immediate credit deduction retained for non-reservation callers. */
 const spendCredits = async (
   studentId: string,
   amount: number,
@@ -632,4 +988,7 @@ export const CreditService = {
   confirmCreditPurchase,
   spendCredits,
   refundCredits,
+  reserveCredits,
+  captureReservedCreditsInTransaction,
+  releaseReservedCredits,
 };
