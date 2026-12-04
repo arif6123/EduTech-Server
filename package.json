@@ -4,9 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "prestart": "npm run seed:users",
     "start": "node ./dist/server.js",
     "build": "tsc",
     "lint": "npx eslint .",
+    "predev": "npm run seed:users",
     "dev": "ts-node-dev --respawn --transpile-only ./src/server.ts",
     "prisma:generate": "prisma generate --schema prisma/schema",
     "prisma:validate": "prisma validate --schema prisma/schema",
@@ -14,7 +16,8 @@
     "curriculum:preview": "node scripts/processCurriculumPdfs.js",
     "curriculum:ingest": "npm run build && node dist/scripts/ingestCurriculum.js",
     "curriculum:evaluate": "npm run build && node scripts/evaluateCurriculumRetrieval.js",
-    "db:seed": "node prisma/seed.js",
+    "seed:users": "node -r dotenv/config prisma/seedUsers.js",
+    "db:seed": "node -r dotenv/config prisma/seed.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

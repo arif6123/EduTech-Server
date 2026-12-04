@@ -1,7 +1,16 @@
 # EduTech Server
 
-The backend of the **EduTech platform**, built with **Express.js, TypeScript, and MongoDB**.  
+The backend of the **EduTech platform**, built with **Express.js, TypeScript, Prisma, and PostgreSQL**.
 It provides RESTful APIs for **student enrollment, course management, and book ordering**.
+
+## Documentation
+
+- [Product requirements](docs/PRD.md)
+- [User flows](docs/userflows.md)
+- [Product and system design](docs/design.md)
+- [Technology stack](docs/techstack.md)
+- [Database schema](docs/database_schema.md)
+- [Delivery tasks](docs/task.md)
 
 ---
 
@@ -14,7 +23,7 @@ It provides RESTful APIs for **student enrollment, course management, and book o
 - 🔐 Secure password hashing with Bcrypt  
 - 🍪 Cookie-based authentication support  
 - ⚡ Express.js with TypeScript for scalability  
-- 📂 MongoDB + Mongoose for database  
+- 📂 PostgreSQL + Prisma for database
 
 ---
 
@@ -23,7 +32,7 @@ It provides RESTful APIs for **student enrollment, course management, and book o
 - **Runtime:** Node.js  
 - **Framework:** Express.js  
 - **Language:** TypeScript  
-- **Database:** MongoDB (Mongoose)  
+- **Database:** PostgreSQL (Prisma)
 - **Authentication:** JWT, Bcrypt, Cookies  
 - **Validation:** Zod  
 - **Environment Config:** Dotenv  

@@ -46,7 +46,7 @@ Status meanings:
 | 6 | Vector search | Implemented | Keep | pgvector detects semantically similar questions. |
 | 7 | Database indexing | Partial | High | Normal indexes exist; vector and workload-specific indexes need review. |
 | 8 | Idempotency | Partial | Critical | Credit transactions have keys, but MCQ generation requests are not truly idempotent. |
-| 9 | Concurrency control | Not implemented | Critical | Prevent double credit spending and duplicate generation during concurrent requests. |
+| 9 | Concurrency control | Partial | High | Wallet mutations are protected; request-level duplicate generation protection remains under the idempotency workflow. |
 | 10 | Asynchronous job processing | Not implemented | High | Run generation through a queue instead of holding an HTTP request open. |
 | 11 | Queue-based load levelling | Not implemented | High | Limit simultaneous Gemini and embedding calls during traffic spikes. |
 | 12 | Request state machine | Not implemented | High | Track generation as `PENDING`, `GENERATING`, `COMPLETED`, `FAILED` or `REFUNDED`. |
@@ -74,8 +74,8 @@ Status meanings:
 | Status | Count |
 |---|---:|
 | Implemented | 5 |
-| Partially implemented | 9 |
-| Not implemented | 14 |
+| Partially implemented | 10 |
+| Not implemented | 13 |
 | Later-stage concepts | 2 |
 | **Total applicable concepts** | **30** |
 
@@ -132,10 +132,13 @@ Implement these before introducing microservices:
    - A durable `CreditReservation` record and stable generation-request reference make reserve, capture and release idempotent.
    - MCQ persistence, reservation capture and generation completion now commit in one database transaction.
 
-3. **Concurrency-safe wallet updates**
+3. **Concurrency-safe wallet updates** — ✅ Completed and verified
    - Use an atomic conditional update or row lock.
    - Enforce unique idempotency keys in the database.
    - Ensure concurrent requests cannot spend the same balance.
+   - Wallet additions use atomic increments, while spending and reservation use conditional decrements.
+   - Purchase, bonus, usage, refund and reservation workflows use serializable transactions with bounded conflict retries.
+   - Stable idempotency keys prevent duplicate usage, refunds, purchases and daily rewards.
 
 4. **Timeouts and safe retries**
    - Add deadlines to generation and embedding calls.

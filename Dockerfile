@@ -17,4 +17,4 @@ RUN npm run build
 EXPOSE 5000
 
 # ডাটাবেজ মাইগ্রেশন চেক ও কম্পাইল করা সার্ভার রান
-CMD ["sh", "-c", "npx prisma migrate deploy --schema prisma/schema && node prisma/seedUsers.js && node dist/server.js"]
+CMD ["sh", "-c", "npx prisma migrate deploy --schema prisma/schema && npm run seed:users && exec node dist/server.js"]

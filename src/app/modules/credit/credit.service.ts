@@ -20,6 +20,37 @@ import {
 
 const MAX_LIVE_PACKAGES = 4;
 const DAILY_FREE_CREDITS = 2;
+const SERIALIZABLE_RETRY_LIMIT = 3;
+
+/**
+ * Retry PostgreSQL serialization conflicts so concurrent wallet mutations
+ * either commit safely or fail without leaving partial data.
+ */
+const runSerializableTransaction = async <T>(
+  operation: (tx: Prisma.TransactionClient) => Promise<T>
+): Promise<T> => {
+  for (let attempt = 1; attempt <= SERIALIZABLE_RETRY_LIMIT; attempt++) {
+    try {
+      return await prisma.$transaction(operation, {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      });
+    } catch (error) {
+      const canRetry =
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2034" &&
+        attempt < SERIALIZABLE_RETRY_LIMIT;
+
+      if (!canRetry) {
+        throw error;
+      }
+    }
+  }
+
+  throw new AppError(
+    httpStatus.CONFLICT,
+    "Backend Error: Wallet update could not be completed safely"
+  );
+};
 
 // অ্যাডমিন কর্তৃক নতুন ক্রেডিট প্যাকেজ তৈরি
 const createCreditPackage = async (payload: ICreateCreditPackagePayload) => {
@@ -262,19 +293,11 @@ const getMyWallet = async (studentId: string) => {
   const todayDateStr = now.toISOString().split("T")[0]; // YYYY-MM-DD
 
   // ওয়ালেট খুঁজে বের করা অথবা নতুন স্টুডেন্ট হলে তৈরি করা
-  let wallet = await prisma.creditWallet.findUnique({
+  let wallet = await prisma.creditWallet.upsert({
     where: { studentId },
+    update: {},
+    create: { studentId, balance: 0, reservedBalance: 0 },
   });
-
-  if (!wallet) {
-    wallet = await prisma.creditWallet.create({
-      data: {
-        studentId,
-        balance: 0,
-        reservedBalance: 0,
-      },
-    });
-  }
 
   // চেক: আজ কি ইতিমধ্যে দৈনিক ফ্রি ক্রেডিট ক্লেইম করা হয়েছে?
   const lastClaimDateStr = wallet.lastDailyClaimAt
@@ -282,6 +305,9 @@ const getMyWallet = async (studentId: string) => {
     : null;
 
   const isEligibleForDailyReward = lastClaimDateStr !== todayDateStr;
+  const todayStart = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  );
   let dailyReward: IDailyRewardInfo = {
     awarded: false,
     credits: 0,
@@ -292,17 +318,29 @@ const getMyWallet = async (studentId: string) => {
   if (isEligibleForDailyReward) {
     try {
       const walletId = wallet.id;
-      const initialBalance = wallet.balance;
 
-      const updatedWallet = await prisma.$transaction(async (tx) => {
-        const newBalance = initialBalance + DAILY_FREE_CREDITS;
-
-        const updated = await tx.creditWallet.update({
-          where: { id: walletId },
+      const updatedWallet = await runSerializableTransaction(async (tx) => {
+        // Claim the date and increment together; only one concurrent request wins.
+        const claim = await tx.creditWallet.updateMany({
+          where: {
+            id: walletId,
+            OR: [
+              { lastDailyClaimAt: null },
+              { lastDailyClaimAt: { lt: todayStart } },
+            ],
+          },
           data: {
-            balance: newBalance,
+            balance: { increment: DAILY_FREE_CREDITS },
             lastDailyClaimAt: now,
           },
+        });
+
+        if (claim.count !== 1) {
+          return null;
+        }
+
+        const updated = await tx.creditWallet.findUniqueOrThrow({
+          where: { id: walletId },
         });
 
         // লেজারে বোনাস ট্রানজ্যাকশন রেকর্ড
@@ -311,7 +349,7 @@ const getMyWallet = async (studentId: string) => {
             walletId,
             type: CreditTransactionType.BONUS,
             amount: DAILY_FREE_CREDITS,
-            balanceAfter: newBalance,
+            balanceAfter: updated.balance,
             referenceId: "DAILY_VISIT_REWARD",
             idempotencyKey: `idem_daily_${studentId}_${todayDateStr}`,
           },
@@ -320,20 +358,30 @@ const getMyWallet = async (studentId: string) => {
         return updated;
       });
 
-      wallet = updatedWallet;
-      dailyReward = {
-        awarded: true,
-        credits: DAILY_FREE_CREDITS,
-        title: "Daily Login Bonus!",
-        message: `Welcome back! You received ${DAILY_FREE_CREDITS} free credits today.`,
-      };
-    } catch {
+      if (updatedWallet) {
+        wallet = updatedWallet;
+        dailyReward = {
+          awarded: true,
+          credits: DAILY_FREE_CREDITS,
+          title: "Daily Login Bonus!",
+          message: `Welcome back! You received ${DAILY_FREE_CREDITS} free credits today.`,
+        };
+      } else {
+        wallet = await prisma.creditWallet.findUniqueOrThrow({
+          where: { id: walletId },
+        });
+      }
+    } catch (error) {
+      console.error("Backend Error: Failed to award daily wallet credits", error);
       // কনকারেন্ট মাল্টি-ট্যাব রিকোয়েস্টে ডুপ্লিকেট ক্লেইম হলে সেফলি ইগনোর করা
       dailyReward = {
         awarded: false,
         credits: 0,
         message: "Daily bonus already claimed for today.",
       };
+      wallet = await prisma.creditWallet.findUniqueOrThrow({
+        where: { id: wallet.id },
+      });
     }
   }
 
@@ -475,7 +523,7 @@ const confirmCreditPurchase = async (
     );
   }
 
-  return await prisma.$transaction(async (tx) => {
+  return runSerializableTransaction(async (tx) => {
     const purchase = await tx.creditPurchase.findFirst({
       where: { paymentReference: paymentIntentId, studentId },
     });
@@ -491,22 +539,43 @@ const confirmCreditPurchase = async (
       return { message: "Already credited to wallet" };
     }
 
-    let wallet = await tx.creditWallet.findUnique({
-      where: { studentId },
-    });
-
-    if (!wallet) {
-      wallet = await tx.creditWallet.create({
-        data: { studentId, balance: 0, reservedBalance: 0 },
-      });
+    if (purchase.status !== CreditPurchaseStatus.PENDING) {
+      throw new AppError(
+        httpStatus.CONFLICT,
+        "Backend Error: Credit purchase is not pending"
+      );
     }
 
-    const newBalance = wallet.balance + purchase.credits;
+    // Claim the purchase so a concurrent confirmation cannot credit it twice.
+    const purchaseClaim = await tx.creditPurchase.updateMany({
+      where: {
+        id: purchase.id,
+        status: CreditPurchaseStatus.PENDING,
+        transactionId: null,
+      },
+      data: {
+        status: CreditPurchaseStatus.PAID,
+        paidAt: new Date(),
+      },
+    });
+
+    if (purchaseClaim.count !== 1) {
+      throw new AppError(
+        httpStatus.CONFLICT,
+        "Backend Error: Credit purchase has already been processed"
+      );
+    }
+
+    const wallet = await tx.creditWallet.upsert({
+      where: { studentId },
+      update: {},
+      create: { studentId, balance: 0, reservedBalance: 0 },
+    });
 
     // ১. ওয়ালেট আপডেট
-    await tx.creditWallet.update({
+    const updatedWallet = await tx.creditWallet.update({
       where: { id: wallet.id },
-      data: { balance: newBalance },
+      data: { balance: { increment: purchase.credits } },
     });
 
     // ২. ট্রানজ্যাকশন লেজার তৈরি
@@ -515,7 +584,7 @@ const confirmCreditPurchase = async (
         walletId: wallet.id,
         type: CreditTransactionType.PURCHASE,
         amount: purchase.credits,
-        balanceAfter: newBalance,
+        balanceAfter: updatedWallet.balance,
         referenceId: purchase.id,
         idempotencyKey: `idem_pur_${paymentIntentId}`,
       },
@@ -525,8 +594,6 @@ const confirmCreditPurchase = async (
     await tx.creditPurchase.update({
       where: { id: purchase.id },
       data: {
-        status: CreditPurchaseStatus.PAID,
-        paidAt: new Date(),
         transactionId: transaction.id,
       },
     });
@@ -534,7 +601,7 @@ const confirmCreditPurchase = async (
     return {
       success: true,
       credited: purchase.credits,
-      newBalance,
+      newBalance: updatedWallet.balance,
     };
   });
 };
@@ -617,8 +684,7 @@ const reserveCredits = async (
   }
 
   try {
-    return await prisma.$transaction(
-      async (tx) => {
+    return await runSerializableTransaction(async (tx) => {
         const wallet = await tx.creditWallet.findUnique({
           where: { studentId },
           select: { id: true },
@@ -678,9 +744,7 @@ const reserveCredits = async (
           reservedBalance: updatedWallet.reservedBalance,
           idempotent: false,
         };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-    );
+      });
   } catch (error) {
     // If identical requests race, the unique reference rolls one transaction back.
     if (
@@ -806,8 +870,7 @@ const releaseReservedCredits = async (
   studentId: string,
   referenceId: string
 ) => {
-  return prisma.$transaction(
-    async (tx) => {
+  return runSerializableTransaction(async (tx) => {
       const reservation = await tx.creditReservation.findUnique({
         where: { referenceId },
         include: { wallet: { select: { studentId: true } } },
@@ -887,9 +950,7 @@ const releaseReservedCredits = async (
         reservedBalance: updatedWallet.reservedBalance,
         idempotent: false,
       };
-    },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
-  );
+    });
 };
 
 /** Legacy immediate credit deduction retained for non-reservation callers. */
@@ -898,23 +959,59 @@ const spendCredits = async (
   amount: number,
   referenceId: string
 ) => {
-  return await prisma.$transaction(async (tx) => {
-    let wallet = await tx.creditWallet.findUnique({
+  validateCreditAmount(amount);
+  const idempotencyKey = `idem_use_${referenceId}`;
+
+  return runSerializableTransaction(async (tx) => {
+    // A stable key makes client or worker retries safe.
+    const existingTransaction = await tx.creditTransaction.findUnique({
+      where: { idempotencyKey },
+      include: { wallet: { select: { studentId: true } } },
+    });
+
+    if (existingTransaction) {
+      if (
+        existingTransaction.wallet.studentId !== studentId ||
+        existingTransaction.amount !== -amount
+      ) {
+        throw new AppError(
+          httpStatus.CONFLICT,
+          "Backend Error: Credit usage idempotency key does not match"
+        );
+      }
+
+      return {
+        newBalance: existingTransaction.balanceAfter,
+        idempotent: true,
+      };
+    }
+
+    const wallet = await tx.creditWallet.findUnique({
       where: { studentId },
     });
 
-    if (!wallet || wallet.balance < amount) {
+    if (!wallet) {
       throw new AppError(
         httpStatus.PAYMENT_REQUIRED,
         `Backend Error: Insufficient credits. You need ${amount} credits to take this AI exam.`
       );
     }
 
-    const newBalance = wallet.balance - amount;
+    // Check and decrement in one statement so the same balance cannot be reused.
+    const walletUpdate = await tx.creditWallet.updateMany({
+      where: { id: wallet.id, balance: { gte: amount } },
+      data: { balance: { decrement: amount } },
+    });
 
-    await tx.creditWallet.update({
+    if (walletUpdate.count !== 1) {
+      throw new AppError(
+        httpStatus.PAYMENT_REQUIRED,
+        `Backend Error: Insufficient credits. You need ${amount} credits to take this AI exam.`
+      );
+    }
+
+    const updatedWallet = await tx.creditWallet.findUniqueOrThrow({
       where: { id: wallet.id },
-      data: { balance: newBalance },
     });
 
     await tx.creditTransaction.create({
@@ -922,13 +1019,13 @@ const spendCredits = async (
         walletId: wallet.id,
         type: CreditTransactionType.USAGE,
         amount: -amount,
-        balanceAfter: newBalance,
+        balanceAfter: updatedWallet.balance,
         referenceId,
-        idempotencyKey: `idem_use_${referenceId}_${Date.now()}`,
+        idempotencyKey,
       },
     });
 
-    return { newBalance };
+    return { newBalance: updatedWallet.balance, idempotent: false };
   });
 };
 
@@ -940,22 +1037,43 @@ const refundCredits = async (
   amount: number,
   referenceId: string
 ) => {
-  return await prisma.$transaction(async (tx) => {
-    let wallet = await tx.creditWallet.findUnique({
-      where: { studentId },
+  validateCreditAmount(amount);
+  const idempotencyKey = `idem_refund_${referenceId}`;
+
+  return runSerializableTransaction(async (tx) => {
+    // Replaying the same refund returns the original result without adding again.
+    const existingTransaction = await tx.creditTransaction.findUnique({
+      where: { idempotencyKey },
+      include: { wallet: { select: { studentId: true } } },
     });
 
-    if (!wallet) {
-      wallet = await tx.creditWallet.create({
-        data: { studentId, balance: 0, reservedBalance: 0 },
-      });
+    if (existingTransaction) {
+      if (
+        existingTransaction.wallet.studentId !== studentId ||
+        existingTransaction.amount !== amount
+      ) {
+        throw new AppError(
+          httpStatus.CONFLICT,
+          "Backend Error: Credit refund idempotency key does not match"
+        );
+      }
+
+      return {
+        newBalance: existingTransaction.balanceAfter,
+        idempotent: true,
+      };
     }
 
-    const newBalance = wallet.balance + amount;
+    const wallet = await tx.creditWallet.upsert({
+      where: { studentId },
+      update: {},
+      create: { studentId, balance: 0, reservedBalance: 0 },
+    });
 
-    await tx.creditWallet.update({
+    // Increment inside PostgreSQL so another addition cannot be overwritten.
+    const updatedWallet = await tx.creditWallet.update({
       where: { id: wallet.id },
-      data: { balance: newBalance },
+      data: { balance: { increment: amount } },
     });
 
     await tx.creditTransaction.create({
@@ -963,13 +1081,13 @@ const refundCredits = async (
         walletId: wallet.id,
         type: CreditTransactionType.REFUND,
         amount: amount,
-        balanceAfter: newBalance,
+        balanceAfter: updatedWallet.balance,
         referenceId,
-        idempotencyKey: `idem_ref_${referenceId}_${Date.now()}`,
+        idempotencyKey,
       },
     });
 
-    return { newBalance };
+    return { newBalance: updatedWallet.balance, idempotent: false };
   });
 };
 

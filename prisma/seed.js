@@ -1,4 +1,4 @@
-const bcrypt = require("bcryptjs");
+const { seedUsers } = require("./seedUsers");
 const {
   BookCategory,
   CopyType,
@@ -8,15 +8,9 @@ const {
   CourseLevel,
   PaymentStatus,
   PrismaClient,
-  Role,
 } = require("@prisma/client");
 
 const prisma = new PrismaClient();
-
-const PASSWORDS = {
-  admin: "admin12345",
-  student: "student12345",
-};
 
 async function clearDatabase() {
   await prisma.paymentCourse.deleteMany();
@@ -31,60 +25,13 @@ async function clearDatabase() {
   await prisma.section.deleteMany();
   await prisma.book.deleteMany();
   await prisma.course.deleteMany();
-  await prisma.authProvider.deleteMany();
-  await prisma.user.deleteMany();
-}
-
-async function createUser(user, saltRounds) {
-  const hashedPassword = await bcrypt.hash(user.password, saltRounds);
-
-  return prisma.user.create({
-    data: {
-      name: user.name,
-      email: user.email,
-      password: hashedPassword,
-      role: user.role,
-      phone: user.phone,
-      address: user.address,
-      isVerified: true,
-      auths: {
-        create: {
-          provider: "credentials",
-          providerId: user.email,
-        },
-      },
-    },
-  });
 }
 
 async function main() {
-  const saltRounds = Number(process.env.BCRYPT_SALT_ROUND || 10);
+  // Use the configured student for demo records and preserve all accounts.
+  const { student } = await seedUsers(prisma);
 
   await clearDatabase();
-
-  const admin = await createUser(
-    {
-      name: "Admin User",
-      email: "admin@edutech.com",
-      password: PASSWORDS.admin,
-      role: Role.ADMIN,
-      phone: "01700000001",
-      address: "Dhaka, Bangladesh",
-    },
-    saltRounds
-  );
-
-  const student = await createUser(
-    {
-      name: "Student User",
-      email: "student@edutech.com",
-      password: PASSWORDS.student,
-      role: Role.USER,
-      phone: "01700000002",
-      address: "Dhaka, Bangladesh",
-    },
-    saltRounds
-  );
 
   const webCourse = await prisma.course.create({
     data: {
@@ -349,11 +296,6 @@ async function main() {
     { model: "CourseCartItem", count: await prisma.courseCartItem.count() },
     { model: "Payment", count: await prisma.payment.count() },
     { model: "PaymentCourse", count: await prisma.paymentCourse.count() },
-  ]);
-
-  console.table([
-    { role: "ADMIN", email: admin.email, password: PASSWORDS.admin },
-    { role: "STUDENT", email: student.email, password: PASSWORDS.student },
   ]);
 
   console.log("Created sections:", webIntro.title, webBackend.title, physicsIntro.title);
